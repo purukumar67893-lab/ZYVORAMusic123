@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Registered user settings and configured daily allowance metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name for the user.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "dailyLimit": {
+          "type": "integer",
+          "description": "Fixed daily AI generation allowance."
+        },
+        "timezone": {
+          "type": "string",
+          "description": "Configured IANA timezone identifier.",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "dailyLimit", "timezone", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "User Private Info",
+      "description": "Isolated PII storage for user email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private info was updated."
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserUsage": {
+      "title": "User Daily Usage",
+      "description": "Authoritative daily AI credit counter and automatic midnight reset state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dailyLimit": {
+          "type": "integer",
+          "description": "Total daily AI generation credits."
+        },
+        "usedCredits": {
+          "type": "integer",
+          "description": "Credits consumed in the current period."
+        },
+        "periodKey": {
+          "type": "string",
+          "description": "Calendar date key YYYY-MM-DD in configured timezone.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "Configured IANA timezone for midnight reset.",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "nextResetAtMs": {
+          "type": "integer",
+          "description": "UTC epoch milliseconds of the next 12:00 AM reset."
+        },
+        "totalLifetimeGenerations": {
+          "type": "integer",
+          "description": "Cumulative AI generations across all days."
+        },
+        "lastResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent daily reset."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when usage record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when usage record was updated."
+        }
+      },
+      "required": [
+        "uid",
+        "dailyLimit",
+        "usedCredits",
+        "periodKey",
+        "timezone",
+        "nextResetAtMs",
+        "totalLifetimeGenerations",
+        "lastResetAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AiGeneration": {
+      "title": "AI Generation Record",
+      "description": "Saved AI music generation output tied to a verified user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique generation ID.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["playlist", "lyrics", "insight"],
+          "description": "AI generation mode."
+        },
+        "prompt": {
+          "type": "string",
+          "description": "User prompt submitted to Gemini.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "title": {
+          "type": "string",
+          "description": "Generated title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "description": "Generated AI response body.",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "periodKey": {
+          "type": "string",
+          "description": "Date key YYYY-MM-DD when generated.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of generation."
+        }
+      },
+      "required": ["id", "uid", "mode", "prompt", "title", "content", "periodKey", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Registered user profile metadata."
+    },
+    "/user_profiles/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated private PII document for a user."
+    },
+    "/user_usage/{userId}": {
+      "schema": { "$ref": "#/entities/UserUsage" },
+      "description": "Daily AI generation credit usage and midnight reset state."
+    },
+    "/ai_generations/{generationId}": {
+      "schema": { "$ref": "#/entities/AiGeneration" },
+      "description": "Saved AI generation history per user."
+    }
+  }
+}
