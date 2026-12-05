@@ -1,5 +1,6 @@
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1871,12 +1872,43 @@ async function createApp() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (!IS_PROD) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: hmrDisabled ? false : { server: httpServer },
+        hmr: !hmrDisabled,
+      },
       appType: 'spa',
     });
+
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) return next();
+        let code = result.code;
+        if (hmrDisabled) {
+          code = code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            'Promise.resolve();'
+          );
+        } else {
+          code = code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            'Promise.resolve(transport.connect(createHMRHandler(handleMessage))).catch(() => {});'
+          );
+        }
+        res.setHeader('Content-Type', 'application/javascript');
+        return res.send(code);
+      } catch {
+        return next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
@@ -1886,7 +1918,7 @@ async function createApp() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`ZYVORAMusic server listening on http://0.0.0.0:${PORT}`);
   });
 }
