@@ -39,9 +39,48 @@ import { LibraryView } from './views/LibraryView';
 import { MoodsView } from './views/MoodsView';
 import { SearchView } from './views/SearchView';
 
+function routeFromPathname(pathname: string): ViewRoute {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  switch (clean) {
+    case '/explore':
+      return { view: 'explore' };
+    case '/charts':
+      return { view: 'charts' };
+    case '/moods':
+      return { view: 'moods' };
+    case '/library':
+      return { view: 'library' };
+    case '/ai-studio':
+      return { view: 'ai-studio' };
+    default:
+      return { view: 'home' };
+  }
+}
+
+function pathnameFromRoute(next: ViewRoute): string | null {
+  switch (next.view) {
+    case 'home':
+      return '/';
+    case 'explore':
+      return '/explore';
+    case 'charts':
+      return '/charts';
+    case 'moods':
+      return next.selectedMood ? null : '/moods';
+    case 'library':
+      return !next.tab && !next.playlistId ? '/library' : null;
+    case 'ai-studio':
+      return '/ai-studio';
+    default:
+      return null;
+  }
+}
+
 export default function App() {
-  // Navigation history stack
-  const [history, setHistory] = useState<ViewRoute[]>([{ view: 'home' }]);
+  // Navigation history stack initialized from current URL path
+  const [history, setHistory] = useState<ViewRoute[]>(() => [
+    routeFromPathname(typeof window !== 'undefined' ? window.location.pathname : '/'),
+  ]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const route = history[historyIndex];
 
@@ -52,9 +91,23 @@ export default function App() {
         return [...sliced, next];
       });
       setHistoryIndex((i) => i + 1);
+      const nextPath = pathnameFromRoute(next);
+      if (nextPath && typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
     },
     [historyIndex]
   );
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = routeFromPathname(window.location.pathname);
+      setHistory([next]);
+      setHistoryIndex(0);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const goBack = useCallback(() => {
     setHistoryIndex((i) => Math.max(0, i - 1));
@@ -656,7 +709,11 @@ export default function App() {
   const mainScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
-  }, [route]);
+    document.title =
+      route.view === 'home'
+        ? 'ZYVORAMusic — Music Streaming Studio'
+        : `${pageTitle} — ZYVORAMusic`;
+  }, [route, pageTitle]);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0B0B0E] text-[#F4F4F6]">

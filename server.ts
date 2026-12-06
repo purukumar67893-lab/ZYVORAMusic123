@@ -1873,6 +1873,16 @@ async function createApp() {
   });
 
   // 12. SEO Sitemap & Robots endpoints (must run before Vite/SPA fallback so XML is never served as HTML)
+  const CANONICAL_SITE_URL = 'https://sonora-8547.ai.studio';
+
+  const SITEMAP_PATHS: Array<{ path: string; changefreq: 'daily' | 'weekly'; priority: string }> = [
+    { path: '/', changefreq: 'daily', priority: '1.0' },
+    { path: '/explore', changefreq: 'daily', priority: '0.9' },
+    { path: '/charts', changefreq: 'daily', priority: '0.9' },
+    { path: '/moods', changefreq: 'weekly', priority: '0.8' },
+    { path: '/ai-studio', changefreq: 'weekly', priority: '0.8' },
+  ];
+
   const escapeXml = (str: string) =>
     str
       .replace(/&/g, '&amp;')
@@ -1881,57 +1891,48 @@ async function createApp() {
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&apos;');
 
-  const resolveRequestOrigin = (req: express.Request): string => {
-    const rawForwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-    const rawHost = rawForwardedHost || String(req.get('host') || '').trim();
-    if (rawHost && /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost)) {
-      const rawProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
-      const isLocal = rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1');
-      const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : isLocal ? 'http' : 'https';
-      return `${proto}://${rawHost}`;
-    }
-    const envUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
-    if (envUrl && /^https?:\/\//i.test(envUrl)) {
-      return envUrl;
-    }
-    return `http://localhost:${PORT}`;
-  };
-
-  app.get(['/sitemap.xml', '/sitemap.xml/', '/sitemap_index.xml'], (req, res) => {
-    const origin = resolveRequestOrigin(req);
+  app.get(['/sitemap.xml', '/sitemap.xml/', '/sitemap_index.xml'], (_req, res) => {
     const today = new Date().toISOString().slice(0, 10);
+    const urlEntries = SITEMAP_PATHS.map(
+      ({ path: routePath, changefreq, priority }) =>
+        [
+          '  <url>',
+          `    <loc>${escapeXml(`${CANONICAL_SITE_URL}${routePath}`)}</loc>`,
+          `    <lastmod>${today}</lastmod>`,
+          `    <changefreq>${changefreq}</changefreq>`,
+          `    <priority>${priority}</priority>`,
+          '  </url>',
+        ].join('\n')
+    ).join('\n');
+
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-      '  <url>',
-      `    <loc>${escapeXml(`${origin}/`)}</loc>`,
-      `    <lastmod>${today}</lastmod>`,
-      '    <changefreq>daily</changefreq>',
-      '    <priority>1.0</priority>',
-      '  </url>',
+      urlEntries,
       '</urlset>',
       '',
     ].join('\n');
 
     res.status(200);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.send(xml);
   });
 
-  app.get('/sitemap.txt', (req, res) => {
-    const origin = resolveRequestOrigin(req);
+  app.get('/sitemap.txt', (_req, res) => {
     res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.send(`${origin}/\n`);
+    return res.send(`${SITEMAP_PATHS.map((p) => `${CANONICAL_SITE_URL}${p.path}`).join('\n')}\n`);
   });
 
-  app.get('/robots.txt', (req, res) => {
-    const origin = resolveRequestOrigin(req);
+  app.get('/robots.txt', (_req, res) => {
     res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    return res.send(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(`User-agent: *\nAllow: /\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`);
   });
 
   const httpServer = http.createServer(app);

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ais-pre-3mvfo77quscwm4v2rnpbt6-970568704125.asia-southeast1.run.app/sitemap.xml
+Sitemap: https://sonora-8547.ai.studio/sitemap.xml
