@@ -38,13 +38,13 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const navItems: Array<{ id: ViewRoute['view']; label: string; icon: typeof Home }> = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'explore', label: 'Explore', icon: Compass },
-    { id: 'charts', label: 'Charts', icon: TrendingUp },
-    { id: 'moods', label: 'Moods', icon: Radio },
-    { id: 'library', label: 'Library', icon: Library },
-    { id: 'ai-studio', label: 'AI Studio', icon: Sparkles },
+  const navItems: Array<{ id: ViewRoute['view']; href: string; label: string; icon: typeof Home }> = [
+    { id: 'home', href: '/', label: 'Home', icon: Home },
+    { id: 'explore', href: '/explore', label: 'Explore', icon: Compass },
+    { id: 'charts', href: '/charts', label: 'Charts', icon: TrendingUp },
+    { id: 'moods', href: '/moods', label: 'Moods', icon: Radio },
+    { id: 'library', href: '/library', label: 'Library', icon: Library },
+    { id: 'ai-studio', href: '/ai-studio', label: 'AI Studio', icon: Sparkles },
   ];
 
   const handleNav = (nextRoute: ViewRoute) => {
@@ -56,21 +56,27 @@ export function Sidebar({
     <div className="flex flex-col h-full bg-[#0E0E12] border-r border-white/[0.08] w-[240px] select-none">
       {/* Brand Wordmark */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.06] shrink-0">
-        <button
-          type="button"
-          onClick={() => handleNav({ view: 'home' })}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              handleNav({ view: 'home' });
+            }
+          }}
           className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF2D55] rounded-md"
         >
-          <span className="w-7 h-7 rounded-lg bg-[#FF2D55] flex items-center justify-center shrink-0">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="8" stroke="white" strokeWidth="2" />
-              <polygon points="10,8.5 16,12 10,15.5" fill="white" />
-            </svg>
-          </span>
+          <img
+            src="/favicon.svg"
+            alt="ZYVCRAMusic logo"
+            width={28}
+            height={28}
+            className="w-7 h-7 rounded-lg shrink-0"
+          />
           <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
-            ZYVORAMusic
+            ZYVCRAMusic
           </span>
-        </button>
+        </a>
 
         <button
           type="button"
@@ -91,10 +97,15 @@ export function Sidebar({
             !(route.view === 'library' && (route.tab === 'liked' || route.tab === 'recent' || route.playlistId));
 
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleNav({ view: item.id } as ViewRoute)}
+              href={item.href}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  handleNav({ view: item.id } as ViewRoute);
+                }
+              }}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF2D55] ${
                 isActive
                   ? 'bg-white/[0.09] text-white'
@@ -114,7 +125,7 @@ export function Sidebar({
                   {usage.remainingCredits}/{usage.dailyLimit}
                 </span>
               )}
-            </button>
+            </a>
           );
         })}
       </nav>

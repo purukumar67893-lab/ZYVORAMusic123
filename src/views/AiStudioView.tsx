@@ -195,7 +195,7 @@ export function AiStudioView({
             <div className="space-y-2 max-w-xl">
               <div className="flex items-center gap-2 text-xs font-medium text-[#FF2D55]">
                 <Sparkles className="w-4 h-4" />
-                <span>ZYVORAMusic AI Studio</span>
+                <span>ZYVCRAMusic AI Studio</span>
               </div>
               <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white">
                 AI Music Creation &amp; Daily Credit Dashboard
@@ -263,7 +263,7 @@ export function AiStudioView({
         <div>
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <Sparkles className="w-3.5 h-3.5 text-[#FF2D55]" />
-            <span>ZYVORAMusic AI Studio</span>
+            <span>ZYVCRAMusic AI Studio</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono">{usage?.timezone || 'America/Los_Angeles'}</span>
           </div>
@@ -275,7 +275,7 @@ export function AiStudioView({
         <div className="flex items-center gap-3 self-start sm:self-auto">
           <div className="text-right">
             <div className="text-sm font-medium text-white">
-              {user.displayName || 'ZYVORAMusic Member'}
+              {user.displayName || 'ZYVCRAMusic Member'}
             </div>
             <div className="text-xs text-zinc-400">{user.email}</div>
           </div>
@@ -428,7 +428,7 @@ export function AiStudioView({
           >
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <h2 className="font-display text-base font-semibold text-white">
-                Create with ZYVORAMusic AI
+                Create with ZYVCRAMusic AI
               </h2>
               <div className="flex items-center gap-1.5 overflow-x-auto">
                 {MODE_CONFIG.map((item) => {

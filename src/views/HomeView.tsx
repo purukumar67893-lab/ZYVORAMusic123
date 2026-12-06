@@ -132,7 +132,7 @@ export function HomeView({
   if (error && !data) {
     return (
       <div className="py-20 text-center space-y-4">
-        <p className="text-base font-medium text-zinc-200">Unable to reach ZYVORAMusic</p>
+        <p className="text-base font-medium text-zinc-200">Unable to reach ZYVCRAMusic</p>
         <p className="text-sm text-zinc-400">{error}</p>
         <button
           type="button"
@@ -190,7 +190,7 @@ export function HomeView({
                   <div>
                     <h2 className="font-display text-xl font-semibold text-white">{genreFeed.title} Tracks</h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      Live songs from ZYVORAMusic · Auto-queues endless radio
+                      Live songs from ZYVCRAMusic · Auto-queues endless radio
                     </p>
                   </div>
                   <button
@@ -279,7 +279,7 @@ export function HomeView({
                   <div>
                     <h2 className="font-display text-xl font-semibold text-white">{section.title}</h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      {isQuickPicks ? 'Start endless radio from any song' : 'Live from ZYVORAMusic'}
+                      {isQuickPicks ? 'Start endless radio from any song' : 'Live from ZYVCRAMusic'}
                     </p>
                   </div>
 

@@ -242,7 +242,7 @@ export function YouTubeAudioEngine({
         <iframe
           key={videoId}
           ref={iframeRef}
-          title={trackTitle || 'ZYVORAMusic Player'}
+          title={trackTitle || 'ZYVCRAMusic Player'}
           src={embedSrc}
           onLoad={() => {
             playerReadyRef.current = true;

@@ -39,7 +39,12 @@ import { LibraryView } from './views/LibraryView';
 import { MoodsView } from './views/MoodsView';
 import { SearchView } from './views/SearchView';
 
-function routeFromPathname(pathname: string): ViewRoute {
+function routeFromLocation(pathname: string, search: string): ViewRoute {
+  const params = new URLSearchParams(search);
+  const query = (params.get('q') || '').trim();
+  if (query) {
+    return { view: 'search', query, filter: 'all' };
+  }
   const clean = pathname.replace(/\/+$/, '') || '/';
   switch (clean) {
     case '/explore':
@@ -79,7 +84,10 @@ function pathnameFromRoute(next: ViewRoute): string | null {
 export default function App() {
   // Navigation history stack initialized from current URL path
   const [history, setHistory] = useState<ViewRoute[]>(() => [
-    routeFromPathname(typeof window !== 'undefined' ? window.location.pathname : '/'),
+    routeFromLocation(
+      typeof window !== 'undefined' ? window.location.pathname : '/',
+      typeof window !== 'undefined' ? window.location.search : ''
+    ),
   ]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const route = history[historyIndex];
@@ -92,7 +100,7 @@ export default function App() {
       });
       setHistoryIndex((i) => i + 1);
       const nextPath = pathnameFromRoute(next);
-      if (nextPath && typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      if (nextPath && typeof window !== 'undefined' && (window.location.pathname !== nextPath || window.location.search)) {
         window.history.pushState(null, '', nextPath);
       }
     },
@@ -101,7 +109,7 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      const next = routeFromPathname(window.location.pathname);
+      const next = routeFromLocation(window.location.pathname, window.location.search);
       setHistory([next]);
       setHistoryIndex(0);
     };
@@ -709,10 +717,50 @@ export default function App() {
   const mainScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
-    document.title =
+    const nextTitle =
       route.view === 'home'
-        ? 'ZYVORAMusic — Music Streaming Studio'
-        : `${pageTitle} — ZYVORAMusic`;
+        ? 'ZYVCRAMusic – Official Website'
+        : `${pageTitle} – ZYVCRAMusic`;
+    const nextDescMap: Record<ViewRoute['view'], string> = {
+      home: 'ZYVCRAMusic – Official Website. Stream live music, trending global charts, curated moods, full albums, artist discographies, synced lyrics, and AI music studio tools online.',
+      explore: 'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
+      charts: 'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
+      moods: 'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
+      'ai-studio': 'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
+      library: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
+      search: `Search music, albums, artists, and playlists on ZYVCRAMusic.`,
+      album: 'Listen to full albums and tracklists on ZYVCRAMusic.',
+      playlist: 'Stream curated playlists on ZYVCRAMusic.',
+      artist: 'Explore artist discographies, top songs, and albums on ZYVCRAMusic.',
+    };
+    const nextDesc = nextDescMap[route.view] || nextDescMap.home;
+    document.title = nextTitle;
+
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', nextDesc);
+    const ogTitleEl = document.querySelector('meta[property="og:title"]');
+    if (ogTitleEl) ogTitleEl.setAttribute('content', nextTitle);
+    const ogDescEl = document.querySelector('meta[property="og:description"]');
+    if (ogDescEl) ogDescEl.setAttribute('content', nextDesc);
+
+    const canonicalPath = pathnameFromRoute(route);
+    if (canonicalPath) {
+      const canonicalUrl = `https://sonora-8547.ai.studio${canonicalPath}`;
+      const canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
+      const ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) ogUrlEl.setAttribute('href', canonicalUrl);
+    }
+
+    const robotsEl = document.querySelector('meta[name="robots"]');
+    if (robotsEl) {
+      robotsEl.setAttribute(
+        'content',
+        route.view === 'library' || route.view === 'search'
+          ? 'noindex, follow'
+          : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      );
+    }
   }, [route, pageTitle]);
 
   return (

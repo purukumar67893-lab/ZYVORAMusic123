@@ -97,7 +97,7 @@ export function TopBar({
         </span>
       </div>
 
-      {/* Zone 2: Live ZYVORAMusic Search */}
+      {/* Zone 2: Live ZYVCRAMusic Search */}
       <div ref={containerRef} className="relative flex-1 max-w-xl">
         <form
           onSubmit={(e) => {
@@ -115,8 +115,8 @@ export function TopBar({
               setInput(e.target.value);
               setShowDropdown(true);
             }}
-            placeholder="Search songs, albums, artists, playlists on ZYVORAMusic..."
-            aria-label="Search ZYVORAMusic"
+            placeholder="Search songs, albums, artists, playlists on ZYVCRAMusic..."
+            aria-label="Search ZYVCRAMusic"
             className="w-full h-10 pl-10 pr-9 rounded-lg bg-[#141418] border border-white/[0.09] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF2D55] transition-colors"
           />
           {input && (

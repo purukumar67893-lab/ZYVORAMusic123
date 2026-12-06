@@ -116,7 +116,7 @@ async function verifyFirebaseBearer(req: express.Request): Promise<Authenticated
     const email = typeof payload.email === 'string' ? payload.email : '';
     const emailVerified = payload.email_verified === true;
     const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
-    const name = (rawName || email.split('@')[0] || 'ZYVORAMusic Listener').slice(0, 120);
+    const name = (rawName || email.split('@')[0] || 'ZYVCRAMusic Listener').slice(0, 120);
 
     if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
       throw Object.assign(new Error('Invalid account identifier.'), { status: 401 });
@@ -499,7 +499,7 @@ async function syncUserProfileAndUsage(authUser: AuthenticatedUser): Promise<{
   };
 }
 
-// Simple TTL Cache for live ZYVORAMusic API responses
+// Simple TTL Cache for live ZYVCRAMusic API responses
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -722,7 +722,7 @@ function extractArtists(item: Record<string, unknown>): ArtistRef[] {
     }
   }
 
-  return [{ name: 'ZYVORAMusic' }];
+  return [{ name: 'ZYVCRAMusic' }];
 }
 
 function normalizeTrack(raw: unknown, fallbackThumb = '', fallbackAlbum?: { id?: string; name: string }): TrackItem | null {
@@ -943,7 +943,7 @@ async function createApp() {
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'zyvoramusic-ytmusic-api' });
+    res.json({ ok: true, service: 'zyvcramusic-ytmusic-api' });
   });
 
   // 1. Home Feed (enriched with Explore + Phonk & Drift live tracks)
@@ -1007,8 +1007,8 @@ async function createApp() {
       const payload: HomeFeedResponse = { sections };
       return res.json(setCached('home', payload, 5 * 60 * 1000));
     } catch (err) {
-      console.error('Error fetching ZYVORAMusic home:', err);
-      return res.status(500).json({ error: 'Failed to load ZYVORAMusic home feed' });
+      console.error('Error fetching ZYVCRAMusic home:', err);
+      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic home feed' });
     }
   });
 
@@ -1087,8 +1087,8 @@ async function createApp() {
 
       return res.json(setCached('explore', payload, 5 * 60 * 1000));
     } catch (err) {
-      console.error('Error fetching ZYVORAMusic explore:', err);
-      return res.status(500).json({ error: 'Failed to load ZYVORAMusic explore' });
+      console.error('Error fetching ZYVCRAMusic explore:', err);
+      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic explore' });
     }
   });
 
@@ -1250,7 +1250,7 @@ async function createApp() {
             topResult = {
               id: videoId,
               title,
-              artists: [{ name: subtitle.split('•')[1]?.trim() || 'ZYVORAMusic' }],
+              artists: [{ name: subtitle.split('•')[1]?.trim() || 'ZYVCRAMusic' }],
               thumbnail: thumb,
               itemType: 'song',
             };
@@ -1339,8 +1339,8 @@ async function createApp() {
 
       return res.json(setCached(cacheKey, response, 2 * 60 * 1000));
     } catch (err) {
-      console.error('Error searching ZYVORAMusic:', err);
-      return res.status(500).json({ error: 'Search failed on ZYVORAMusic' });
+      console.error('Error searching ZYVCRAMusic:', err);
+      return res.status(500).json({ error: 'Search failed on ZYVCRAMusic' });
     }
   });
 
@@ -1466,7 +1466,7 @@ async function createApp() {
         .filter((t): t is TrackItem => t !== null)
         .map((t) => ({
           ...t,
-          artists: t.artists.length > 0 && t.artists[0].name !== 'ZYVORAMusic' ? t.artists : artists,
+          artists: t.artists.length > 0 && t.artists[0].name !== 'ZYVCRAMusic' ? t.artists : artists,
         }));
 
       const payload: AlbumDetailResponse = {
@@ -1638,7 +1638,7 @@ async function createApp() {
           }
         }
         if (artists.length === 0) {
-          artists.push({ name: byline.split('•')[0]?.trim() || 'ZYVORAMusic' });
+          artists.push({ name: byline.split('•')[0]?.trim() || 'ZYVCRAMusic' });
         }
 
         tracks.push({
@@ -1750,7 +1750,7 @@ async function createApp() {
           model: 'gemini-4-hydrogen',
           contents: `Mode: ${mode}\nUser Request: ${rawPrompt}`,
           config: {
-            systemInstruction: `You are ZYVORAMusic Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
+            systemInstruction: `You are ZYVCRAMusic Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1783,7 +1783,7 @@ async function createApp() {
           // Use raw text fallback if JSON parsing fails
         }
 
-        const safeTitle = parsedTitle.slice(0, 160) || 'ZYVORAMusic AI Output';
+        const safeTitle = parsedTitle.slice(0, 160) || 'ZYVCRAMusic AI Output';
         const safeContent = parsedContent.slice(0, 10000) || 'No output generated.';
         const generationId = `gen_${crypto.randomUUID().replace(/-/g, '')}`;
         const nextUsed = synced.usage.usedCredits + 1;
@@ -1932,8 +1932,121 @@ async function createApp() {
     res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.send(`User-agent: *\nAllow: /\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`);
+    return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`);
   });
+
+  const ROUTE_SEO_META: Record<
+    string,
+    { title: string; description: string; keywords: string; canonicalPath: string; robots: string }
+  > = {
+    '/': {
+      title: 'ZYVCRAMusic – Official Website',
+      description:
+        'ZYVCRAMusic – Official Website. Stream live music, trending global charts, curated moods, full albums, artist discographies, synced lyrics, and AI music studio tools online.',
+      keywords:
+        'ZYVCRAMusic, ZYVCRAMusic official website, ZYVCRAMusic music streaming, ZYVCRAMusic charts, ZYVCRAMusic moods, ZYVCRAMusic AI studio, live music streaming, synced lyrics',
+      canonicalPath: '/',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    },
+    '/explore': {
+      title: 'Explore Music, New Releases & Genres – ZYVCRAMusic',
+      description:
+        'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
+      keywords:
+        'ZYVCRAMusic explore, ZYVCRAMusic new releases, trending songs, music genres, albums',
+      canonicalPath: '/explore',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    },
+    '/charts': {
+      title: 'Trending Music Charts & Top Songs – ZYVCRAMusic',
+      description:
+        'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
+      keywords:
+        'ZYVCRAMusic charts, ZYVCRAMusic top songs, trending music charts, viral hits',
+      canonicalPath: '/charts',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    },
+    '/moods': {
+      title: 'Moods, Genres & Curated Radio Mixes – ZYVCRAMusic',
+      description:
+        'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
+      keywords:
+        'ZYVCRAMusic moods, ZYVCRAMusic genres, phonk radio, workout playlists, chill music',
+      canonicalPath: '/moods',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    },
+    '/ai-studio': {
+      title: 'AI Music Studio & Lyrics Generator – ZYVCRAMusic',
+      description:
+        'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
+      keywords:
+        'ZYVCRAMusic AI Studio, AI lyrics generator, AI playlist creator, ZYVCRAMusic',
+      canonicalPath: '/ai-studio',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    },
+    '/library': {
+      title: 'Your Music Library – ZYVCRAMusic',
+      description: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
+      keywords: 'ZYVCRAMusic library, liked songs, playlists',
+      canonicalPath: '/library',
+      robots: 'noindex, follow',
+    },
+  };
+
+  const escapeHtmlAttr = (str: string) =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const applyRouteSeoToHtml = (html: string, reqPath: string) => {
+    const cleanPath = reqPath.replace(/\/+$/, '') || '/';
+    const meta = ROUTE_SEO_META[cleanPath] || ROUTE_SEO_META['/'];
+    const canonicalUrl = `${CANONICAL_SITE_URL}${meta.canonicalPath}`;
+    const safeTitle = escapeHtmlAttr(meta.title);
+    const safeDesc = escapeHtmlAttr(meta.description);
+    const safeKeywords = escapeHtmlAttr(meta.keywords);
+
+    return html
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${safeTitle}</title>`)
+      .replace(
+        /<meta\s+name="robots"[\s\S]*?\/>/,
+        `<meta name="robots" content="${escapeHtmlAttr(meta.robots)}" />`
+      )
+      .replace(
+        /<meta\s+name="description"[\s\S]*?\/>/,
+        `<meta name="description" content="${safeDesc}" />`
+      )
+      .replace(
+        /<meta\s+name="keywords"[\s\S]*?\/>/,
+        `<meta name="keywords" content="${safeKeywords}" />`
+      )
+      .replace(
+        /<meta\s+property="og:url"[\s\S]*?\/>/,
+        `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:title"[\s\S]*?\/>/,
+        `<meta property="og:title" content="${safeTitle}" />`
+      )
+      .replace(
+        /<meta\s+property="og:description"[\s\S]*?\/>/,
+        `<meta property="og:description" content="${safeDesc}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:title"[\s\S]*?\/>/,
+        `<meta name="twitter:title" content="${safeTitle}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:description"[\s\S]*?\/>/,
+        `<meta name="twitter:description" content="${safeDesc}" />`
+      )
+      .replace(
+        /<link\s+rel="canonical"[\s\S]*?\/>/,
+        `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`
+      );
+  };
 
   const httpServer = http.createServer(app);
 
@@ -1975,14 +2088,27 @@ async function createApp() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const distIndexHtmlPath = path.join(distPath, 'index.html');
+    let cachedDistHtml: string | null = null;
+
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', (req, res) => {
+      try {
+        if (!cachedDistHtml) {
+          cachedDistHtml = fs.readFileSync(distIndexHtmlPath, 'utf8');
+        }
+        const html = applyRouteSeoToHtml(cachedDistHtml, req.path);
+        res.status(200);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(html);
+      } catch {
+        return res.sendFile(distIndexHtmlPath);
+      }
     });
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`ZYVORAMusic server listening on http://0.0.0.0:${PORT}`);
+    console.log(`ZYVCRAMusic server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -104,7 +104,7 @@ export function QueuePanel({
 
             {queue.length === 0 ? (
               <div className="py-10 text-center text-xs text-zinc-500">
-                Play a track to generate a live ZYVORAMusic Up Next radio queue.
+                Play a track to generate a live ZYVCRAMusic Up Next radio queue.
               </div>
             ) : (
               <div className="space-y-1">
@@ -172,7 +172,7 @@ export function QueuePanel({
         <div className="flex-1 overflow-y-auto p-5">
           {!currentTrack ? (
             <div className="py-12 text-center text-sm text-zinc-500">
-              Start playing a track to view synced ZYVORAMusic lyrics.
+              Start playing a track to view synced ZYVCRAMusic lyrics.
             </div>
           ) : lyricsLoading ? (
             <div className="space-y-3 animate-pulse">
@@ -202,7 +202,7 @@ export function QueuePanel({
             <div className="py-12 text-center space-y-2">
               <p className="text-sm font-medium text-zinc-300">Lyrics unavailable</p>
               <p className="text-xs text-zinc-500">
-                ZYVORAMusic has not published lyrics for this track.
+                ZYVCRAMusic has not published lyrics for this track.
               </p>
             </div>
           )}

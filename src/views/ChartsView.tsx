@@ -71,7 +71,7 @@ export function ChartsView({
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold text-white">Trending Charts</h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Live top trending songs and music videos on ZYVORAMusic.
+            Live top trending songs and music videos on ZYVCRAMusic.
           </p>
         </div>
 

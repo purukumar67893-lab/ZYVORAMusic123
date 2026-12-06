@@ -74,7 +74,7 @@ export function CreatePlaylistModal({
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Curated favorites from ZYVORAMusic"
+              placeholder="Curated favorites from ZYVCRAMusic"
               className="w-full h-10 px-3.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#FF2D55]"
             />
           </div>

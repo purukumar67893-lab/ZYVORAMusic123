@@ -22,7 +22,7 @@ export function MediaCard({ item, onNavigate, onPlayTrack }: MediaCardProps) {
       onPlayTrack({
         id: item.id,
         title: item.title,
-        artists: item.artists || [{ name: item.subtitle || 'ZYVORAMusic' }],
+        artists: item.artists || [{ name: item.subtitle || 'ZYVCRAMusic' }],
         thumbnail: item.thumbnail,
         itemType: item.itemType === 'video' ? 'video' : 'song',
       });
