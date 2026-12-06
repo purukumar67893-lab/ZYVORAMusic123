@@ -1897,7 +1897,7 @@ async function createApp() {
     return `http://localhost:${PORT}`;
   };
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get(['/sitemap.xml', '/sitemap.xml/', '/sitemap_index.xml'], (req, res) => {
     const origin = resolveRequestOrigin(req);
     const today = new Date().toISOString().slice(0, 10);
     const xml = [
@@ -1917,6 +1917,14 @@ async function createApp() {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.send(xml);
+  });
+
+  app.get('/sitemap.txt', (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    res.status(200);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(`${origin}/\n`);
   });
 
   app.get('/robots.txt', (req, res) => {
