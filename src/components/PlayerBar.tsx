@@ -16,7 +16,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { usePlaybackClock } from '../lib/playbackClock';
 import type { TrackItem, ViewRoute } from '../types/music';
 import { Artwork } from './Artwork';
 
@@ -24,8 +25,6 @@ interface PlayerBarProps {
   track: TrackItem | null;
   isPlaying: boolean;
   isBuffering: boolean;
-  currentTime: number;
-  duration: number;
   volume: number;
   muted: boolean;
   shuffle: boolean;
@@ -67,12 +66,10 @@ function formatTime(sec: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function PlayerBar({
+export const PlayerBar = memo(function PlayerBar({
   track,
   isPlaying,
   isBuffering,
-  currentTime,
-  duration,
   volume,
   muted,
   shuffle,
@@ -101,6 +98,7 @@ export function PlayerBar({
   onOpenNowPlaying,
   onNavigate,
 }: PlayerBarProps) {
+  const { currentTime, duration } = usePlaybackClock();
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [customMinutes, setCustomMinutes] = useState('');
   const sleepMenuRef = useRef<HTMLDivElement>(null);
@@ -112,25 +110,43 @@ export function PlayerBar({
         setSleepMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSleepMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [sleepMenuOpen]);
 
   const sleepActive = sleepRemainingSec !== null || sleepEndOfTrack;
 
   const effectiveDuration = duration > 0 ? duration : track?.durationSeconds || 0;
   const progressPct = effectiveDuration > 0 ? Math.min(100, (currentTime / effectiveDuration) * 100) : 0;
+  const formattedTotal = effectiveDuration > 0 ? formatTime(effectiveDuration) : track?.duration || '0:00';
+  const seekValueText = `${formatTime(currentTime)} of ${formattedTotal}`;
 
   return (
-    <footer className="bg-[#111116] border-t border-white/[0.09] px-3 py-2.5 md:py-0 md:h-[84px] md:px-6 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 shrink-0 z-40 relative">
+    <footer
+      aria-label="Music player controls"
+      className="bg-[#111116] border-t border-white/[0.09] px-3 py-2.5 md:py-0 md:h-[84px] md:px-6 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 shrink-0 z-40 relative"
+    >
       {/* Inline playback error banner when a video blocks third-party embedding */}
       {playbackError && (
-        <div className="absolute -top-9 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-t-lg bg-[#1F171A] border border-[#FF2D55]/40 text-xs text-zinc-200 flex items-center gap-3 shadow-lg whitespace-nowrap">
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute -top-9 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-t-lg bg-[#1F171A] border border-[#FF2D55]/40 text-xs text-zinc-200 flex items-center gap-3 shadow-lg whitespace-nowrap"
+        >
           <span>{playbackError}</span>
           <button
             type="button"
             onClick={onNext}
-            className="text-[#FF2D55] font-semibold hover:underline"
+            className="text-[#FF4D6D] font-semibold hover:underline"
           >
             Skip Track
           </button>
@@ -147,10 +163,21 @@ export function PlayerBar({
                 type="button"
                 onClick={onOpenNowPlaying}
                 aria-label={`Open full player for ${track.title}`}
-                className="group relative w-11 h-11 md:w-12 md:h-12 shrink-0 rounded-md overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF2D55] cursor-pointer"
+                className="group relative w-11 h-11 md:w-12 md:h-12 shrink-0 rounded-md overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D6D] cursor-pointer"
               >
-                <Artwork src={track.thumbnail} alt={track.title} className="w-full h-full" rounded="md" />
-                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <Artwork
+                  src={track.thumbnail}
+                  alt={`${track.title} album cover`}
+                  className="w-full h-full"
+                  rounded="md"
+                  width={48}
+                  height={48}
+                  sizes="48px"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                >
                   <ChevronUp className="w-4 h-4 text-white" />
                 </div>
               </button>
@@ -186,16 +213,17 @@ export function PlayerBar({
               <button
                 type="button"
                 onClick={() => onToggleLike(track)}
-                aria-label={isLiked ? 'Unlike track' : 'Like track'}
+                aria-pressed={isLiked}
+                aria-label={isLiked ? `Remove ${track.title} from Liked Songs` : `Add ${track.title} to Liked Songs`}
                 className={`p-1.5 md:p-2 rounded-md transition-colors shrink-0 cursor-pointer ${
-                  isLiked ? 'text-[#FF2D55]' : 'text-zinc-400 hover:text-white'
+                  isLiked ? 'text-[#FF4D6D]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF2D55]' : ''}`} />
+                <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF4D6D]' : ''}`} aria-hidden="true" />
               </button>
             </>
           ) : (
-            <div className="text-xs text-zinc-500">Select any song to start streaming</div>
+            <div className="text-xs text-zinc-400">Select any song to start streaming</div>
           )}
         </div>
 
@@ -205,12 +233,13 @@ export function PlayerBar({
             <button
               type="button"
               onClick={onToggleShuffle}
+              aria-pressed={shuffle}
               aria-label="Toggle shuffle"
               className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex cursor-pointer ${
-                shuffle ? 'text-[#FF2D55]' : 'text-zinc-400 hover:text-white'
+                shuffle ? 'text-[#FF4D6D]' : 'text-zinc-400 hover:text-white'
               }`}
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <button
@@ -220,22 +249,26 @@ export function PlayerBar({
               aria-label="Previous track"
               className="p-1.5 text-zinc-300 hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
             >
-              <SkipBack className="w-4 h-4 md:w-5 md:h-5 fill-current" />
+              <SkipBack className="w-4 h-4 md:w-5 md:h-5 fill-current" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               onClick={onTogglePlay}
               disabled={!track}
+              aria-busy={isBuffering}
               aria-label={isPlaying ? 'Pause' : 'Play'}
               className="w-9 h-9 rounded-full bg-white text-black hover:scale-105 active:scale-95 disabled:opacity-40 transition-transform flex items-center justify-center shrink-0 cursor-pointer"
             >
               {isBuffering ? (
-                <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                <span
+                  aria-hidden="true"
+                  className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin"
+                />
               ) : isPlaying ? (
-                <Pause className="w-4 h-4 fill-black" />
+                <Pause className="w-4 h-4 fill-black" aria-hidden="true" />
               ) : (
-                <Play className="w-4 h-4 fill-black ml-0.5" />
+                <Play className="w-4 h-4 fill-black ml-0.5" aria-hidden="true" />
               )}
             </button>
 
@@ -246,7 +279,7 @@ export function PlayerBar({
               aria-label="Next track"
               className="p-1.5 text-zinc-300 hover:text-white disabled:opacity-35 transition-colors cursor-pointer"
             >
-              <SkipForward className="w-4 h-4 md:w-5 md:h-5 fill-current" />
+              <SkipForward className="w-4 h-4 md:w-5 md:h-5 fill-current" aria-hidden="true" />
             </button>
 
             <button
@@ -254,10 +287,14 @@ export function PlayerBar({
               onClick={onCycleRepeat}
               aria-label={`Repeat mode: ${repeat}`}
               className={`p-1.5 rounded-md transition-colors hidden sm:inline-flex cursor-pointer ${
-                repeat !== 'off' ? 'text-[#FF2D55]' : 'text-zinc-400 hover:text-white'
+                repeat !== 'off' ? 'text-[#FF4D6D]' : 'text-zinc-400 hover:text-white'
               }`}
             >
-              {repeat === 'one' ? <Repeat1 className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
+              {repeat === 'one' ? (
+                <Repeat1 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Repeat className="w-4 h-4" aria-hidden="true" />
+              )}
             </button>
 
             {track && (
@@ -267,7 +304,7 @@ export function PlayerBar({
                 aria-label="Open full player"
                 className="p-1.5 text-zinc-400 hover:text-white md:hidden cursor-pointer"
               >
-                <ChevronUp className="w-4 h-4" />
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -279,7 +316,7 @@ export function PlayerBar({
             </span>
 
             <div className="relative flex-1 h-4 flex items-center">
-              <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden">
+              <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden" aria-hidden="true">
                 <div
                   className="h-full bg-[#FF2D55] transition-[width] duration-150"
                   style={{ width: `${progressPct}%` }}
@@ -294,12 +331,13 @@ export function PlayerBar({
                 disabled={!track || effectiveDuration === 0}
                 onChange={(e) => onSeek(Number(e.target.value))}
                 aria-label="Seek track position"
+                aria-valuetext={seekValueText}
                 className="studio-range absolute inset-0 w-full h-full opacity-0 hover:opacity-100 focus:opacity-100"
               />
             </div>
 
             <span className="font-mono text-[11px] tabular-nums text-zinc-400 w-10 shrink-0">
-              {effectiveDuration > 0 ? formatTime(effectiveDuration) : track?.duration || '0:00'}
+              {formattedTotal}
             </span>
           </div>
         </div>
@@ -312,7 +350,7 @@ export function PlayerBar({
         </span>
 
         <div className="relative flex-1 h-4 flex items-center">
-          <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden">
+          <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden" aria-hidden="true">
             <div
               className="h-full bg-[#FF2D55] transition-[width] duration-150"
               style={{ width: `${progressPct}%` }}
@@ -327,12 +365,13 @@ export function PlayerBar({
             disabled={!track || effectiveDuration === 0}
             onChange={(e) => onSeek(Number(e.target.value))}
             aria-label="Seek track position"
+            aria-valuetext={seekValueText}
             className="studio-range absolute inset-0 w-full h-full opacity-0 hover:opacity-100 focus:opacity-100"
           />
         </div>
 
         <span className="font-mono text-[11px] tabular-nums text-zinc-400 shrink-0">
-          {effectiveDuration > 0 ? formatTime(effectiveDuration) : track?.duration || '0:00'}
+          {formattedTotal}
         </span>
       </div>
 
@@ -345,13 +384,15 @@ export function PlayerBar({
             onClick={() => setSleepMenuOpen((prev) => !prev)}
             title="Sleep timer"
             aria-label="Sleep timer"
+            aria-expanded={sleepMenuOpen}
+            aria-haspopup="dialog"
             className={`h-8 px-2 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap ${
               sleepActive || sleepMenuOpen
-                ? 'text-[#FF2D55] bg-white/[0.08]'
+                ? 'text-[#FF4D6D] bg-white/[0.08]'
                 : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
             }`}
           >
-            <Moon className="w-4 h-4 shrink-0" />
+            <Moon className="w-4 h-4 shrink-0" aria-hidden="true" />
             {sleepRemainingSec !== null && (
               <span className="font-mono text-[11px] tabular-nums font-medium">
                 {formatTime(sleepRemainingSec)}
@@ -363,7 +404,11 @@ export function PlayerBar({
           </button>
 
           {sleepMenuOpen && (
-            <div className="absolute bottom-full right-0 mb-3 w-64 rounded-xl bg-[#16161C] border border-white/[0.1] shadow-2xl p-3.5 z-50 space-y-3">
+            <div
+              role="dialog"
+              aria-label="Sleep timer settings"
+              className="absolute bottom-full right-0 mb-3 w-64 rounded-xl bg-[#16161C] border border-white/[0.1] shadow-2xl p-3.5 z-50 space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-white">Sleep Timer</span>
                 {sleepActive ? (
@@ -373,7 +418,7 @@ export function PlayerBar({
                       onCancelSleepTimer();
                       setSleepMenuOpen(false);
                     }}
-                    className="text-xs font-medium text-[#FF2D55] hover:underline"
+                    className="text-xs font-medium text-[#FF4D6D] hover:underline"
                   >
                     Turn off
                   </button>
@@ -384,7 +429,7 @@ export function PlayerBar({
                     aria-label="Close sleep timer menu"
                     className="p-0.5 text-zinc-400 hover:text-white rounded"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -423,7 +468,7 @@ export function PlayerBar({
                 }}
                 className={`w-full px-3 py-2 rounded-lg text-xs font-medium text-left transition-colors disabled:opacity-40 ${
                   sleepEndOfTrack
-                    ? 'bg-[#FF2D55]/20 text-[#FF2D55] border border-[#FF2D55]/40'
+                    ? 'bg-[#D81B43]/20 text-[#FF6B84] border border-[#FF4D6D]/50'
                     : 'bg-[#1E1E26] hover:bg-white/[0.12] text-zinc-200'
                 }`}
               >
@@ -442,7 +487,11 @@ export function PlayerBar({
                 }}
                 className="flex items-center gap-1.5 pt-1 border-t border-white/[0.08]"
               >
+                <label htmlFor="sleep-timer-minutes" className="sr-only">
+                  Custom sleep timer minutes
+                </label>
                 <input
+                  id="sleep-timer-minutes"
                   type="number"
                   min={1}
                   max={480}
@@ -450,11 +499,11 @@ export function PlayerBar({
                   onChange={(e) => setCustomMinutes(e.target.value)}
                   placeholder="Custom min"
                   aria-label="Custom sleep timer minutes"
-                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF2D55] font-mono tabular-nums"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-xs text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#FF4D6D] font-mono tabular-nums"
                 />
                 <button
                   type="submit"
-                  className="h-8 px-3 rounded-lg bg-[#FF2D55] hover:bg-[#E12248] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="h-8 px-3 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   Set
                 </button>
@@ -468,13 +517,14 @@ export function PlayerBar({
           onClick={() => onOpenPanelTab('lyrics')}
           title="Lyrics"
           aria-label="Toggle lyrics"
+          aria-pressed={queueOpen && activePanelTab === 'lyrics'}
           className={`hidden md:inline-flex p-2 rounded-lg transition-colors ${
             queueOpen && activePanelTab === 'lyrics'
-              ? 'text-[#FF2D55] bg-white/[0.08]'
+              ? 'text-[#FF4D6D] bg-white/[0.08]'
               : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
           }`}
         >
-          <FileText className="w-4 h-4" />
+          <FileText className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <button
@@ -482,14 +532,15 @@ export function PlayerBar({
           onClick={onToggleVideo}
           title="Toggle video frame"
           aria-label="Toggle music video"
+          aria-pressed={showVideo}
           disabled={!track}
           className={`hidden md:inline-flex p-2 rounded-lg transition-colors disabled:opacity-40 ${
             showVideo
-              ? 'text-[#FF2D55] bg-white/[0.08]'
+              ? 'text-[#FF4D6D] bg-white/[0.08]'
               : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
           }`}
         >
-          <MonitorPlay className="w-4 h-4" />
+          <MonitorPlay className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <button
@@ -497,26 +548,32 @@ export function PlayerBar({
           onClick={() => onOpenPanelTab('queue')}
           title="Up Next Queue"
           aria-label="Toggle queue"
+          aria-pressed={queueOpen && activePanelTab === 'queue'}
           className={`hidden md:inline-flex p-2 rounded-lg transition-colors ${
             queueOpen && activePanelTab === 'queue'
-              ? 'text-[#FF2D55] bg-white/[0.08]'
+              ? 'text-[#FF4D6D] bg-white/[0.08]'
               : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
           }`}
         >
-          <ListMusic className="w-4 h-4" />
+          <ListMusic className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <div className="hidden md:flex items-center gap-2 ml-1 pl-2 border-l border-white/[0.08]">
           <button
             type="button"
             onClick={onToggleMute}
+            aria-pressed={muted}
             aria-label={muted ? 'Unmute' : 'Mute'}
             className="p-1.5 text-zinc-400 hover:text-white transition-colors"
           >
-            {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            {muted || volume === 0 ? (
+              <VolumeX className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Volume2 className="w-4 h-4" aria-hidden="true" />
+            )}
           </button>
           <div className="relative w-20 h-4 flex items-center">
-            <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden">
+            <div className="w-full h-1 rounded-full bg-white/[0.12] overflow-hidden" aria-hidden="true">
               <div
                 className="h-full bg-zinc-200"
                 style={{ width: `${muted ? 0 : volume}%` }}
@@ -529,11 +586,12 @@ export function PlayerBar({
               value={muted ? 0 : volume}
               onChange={(e) => onVolumeChange(Number(e.target.value))}
               aria-label="Volume"
-              className="studio-range absolute inset-0 w-full h-full opacity-0 hover:opacity-100"
+              aria-valuetext={`${muted ? 0 : volume} percent`}
+              className="studio-range absolute inset-0 w-full h-full opacity-0 hover:opacity-100 focus:opacity-100"
             />
           </div>
         </div>
       </div>
     </footer>
   );
-}
+});

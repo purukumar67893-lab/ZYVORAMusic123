@@ -146,11 +146,17 @@ export function SearchView({
           </h1>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#141418] border border-white/[0.08]">
+        <div
+          role="tablist"
+          aria-label="Filter search results"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#141418] border border-white/[0.08]"
+        >
           {FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
+              role="tab"
+              aria-selected={filter === f.id}
               onClick={() => onFilterChange(f.id)}
               className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 filter === f.id
@@ -173,14 +179,16 @@ export function SearchView({
         </div>
       )}
 
-      {error && <div className="text-sm text-[#FF2D55]">{error}</div>}
+      {error && <div className="text-sm text-[#FF4D6D]">{error}</div>}
 
       {!loading && data && (
         <div className="space-y-10">
           {/* Top Result Spotlight */}
           {filter === 'all' && data.topResult && (
-            <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-white">Top Result</h2>
+            <section aria-labelledby="search-top-result" className="space-y-3">
+              <h2 id="search-top-result" className="font-display text-lg font-semibold text-white">
+                Top Result
+              </h2>
               <button
                 type="button"
                 onClick={handleTopResultClick}
@@ -188,7 +196,11 @@ export function SearchView({
               >
                 <Artwork
                   src={data.topResult.thumbnail}
-                  alt={data.topResult.title}
+                  alt={`${data.topResult.title} ${data.topResult.itemType === 'artist' ? 'artist portrait' : 'cover art'}`}
+                  width={80}
+                  height={80}
+                  sizes="80px"
+                  priority
                   className="w-20 h-20"
                   rounded={data.topResult.itemType === 'artist' ? 'full' : 'lg'}
                 />
@@ -201,10 +213,13 @@ export function SearchView({
                       ? data.topResult.subtitle
                       : isTrackItem(data.topResult)
                         ? data.topResult.artists.map((a) => a.name).join(', ')
-                        : 'ZYVCRAMusic'}
+                        : 'Sonora'}
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-full bg-[#FF2D55] text-white flex items-center justify-center shrink-0 opacity-90 group-hover:scale-105 transition-transform">
+                <div
+                  aria-hidden="true"
+                  className="w-10 h-10 rounded-full bg-[#D81B43] text-white flex items-center justify-center shrink-0 opacity-95 group-hover:scale-105 transition-transform"
+                >
                   <Play className="w-4 h-4 fill-white ml-0.5" />
                 </div>
               </button>
@@ -213,9 +228,9 @@ export function SearchView({
 
           {/* Songs / Videos */}
           {data.tracks.length > 0 && (
-            <section className="space-y-3">
+            <section aria-labelledby="search-tracks" className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold text-white">
+                <h2 id="search-tracks" className="font-display text-lg font-semibold text-white">
                   {filter === 'video' ? 'Videos' : 'Songs'}
                 </h2>
                 {filter === 'all' && (
@@ -252,8 +267,10 @@ export function SearchView({
 
           {/* Albums */}
           {data.albums.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-white">Albums</h2>
+            <section aria-labelledby="search-albums" className="space-y-3">
+              <h2 id="search-albums" className="font-display text-lg font-semibold text-white">
+                Albums
+              </h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {(filter === 'all' ? data.albums.slice(0, 5) : data.albums).map((item) => (
                   <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -264,8 +281,10 @@ export function SearchView({
 
           {/* Artists */}
           {data.artists.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-white">Artists</h2>
+            <section aria-labelledby="search-artists" className="space-y-3">
+              <h2 id="search-artists" className="font-display text-lg font-semibold text-white">
+                Artists
+              </h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {(filter === 'all' ? data.artists.slice(0, 5) : data.artists).map((item) => (
                   <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -276,8 +295,10 @@ export function SearchView({
 
           {/* Playlists */}
           {data.playlists.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-white">Playlists</h2>
+            <section aria-labelledby="search-playlists" className="space-y-3">
+              <h2 id="search-playlists" className="font-display text-lg font-semibold text-white">
+                Playlists
+              </h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {(filter === 'all' ? data.playlists.slice(0, 5) : data.playlists).map((item) => (
                   <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -295,7 +316,7 @@ export function SearchView({
                 onClick={handleLoadMore}
                 className="h-10 px-5 rounded-lg bg-[#141418] border border-white/[0.1] hover:bg-[#1B1B22] text-xs font-medium text-zinc-200 inline-flex items-center gap-2 transition-colors disabled:opacity-50"
               >
-                {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {loadingMore && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />}
                 <span>{loadingMore ? 'Loading more...' : 'Load More Results'}</span>
               </button>
             </div>
@@ -306,7 +327,7 @@ export function SearchView({
             data.artists.length === 0 &&
             data.playlists.length === 0 && (
               <div className="py-16 text-center text-sm text-zinc-400">
-                No matches found on ZYVCRAMusic for “{query}”.
+                No matches found on Sonora for “{query}”.
               </div>
             )}
         </div>

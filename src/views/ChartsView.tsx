@@ -49,14 +49,14 @@ export function ChartsView({
   if (error && !data) {
     return (
       <div className="py-20 text-center space-y-4">
-        <p className="text-base font-medium text-zinc-200">Unable to load Charts</p>
+        <h1 className="font-display text-xl font-semibold text-zinc-200">Unable to load Charts</h1>
         <p className="text-sm text-zinc-400">{error}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF2D55] text-white text-sm font-medium"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-medium transition-colors"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw aria-hidden="true" className="w-4 h-4" />
           <span>Retry</span>
         </button>
       </div>
@@ -71,7 +71,7 @@ export function ChartsView({
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold text-white">Trending Charts</h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Live top trending songs and music videos on ZYVCRAMusic.
+            Live top trending songs and music videos on Sonora.
           </p>
         </div>
 
@@ -80,9 +80,9 @@ export function ChartsView({
             <button
               type="button"
               onClick={() => onPlayTrack(tracks[0], tracks)}
-              className="h-10 px-4 rounded-lg bg-[#FF2D55] hover:bg-[#E12248] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="h-10 px-4 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
             >
-              <Play className="w-4 h-4 fill-white" />
+              <Play aria-hidden="true" className="w-4 h-4 fill-white" />
               <span>Play Chart</span>
             </button>
             <button
@@ -93,7 +93,7 @@ export function ChartsView({
               }}
               className="h-10 px-4 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle aria-hidden="true" className="w-4 h-4" />
               <span>Shuffle</span>
             </button>
           </div>
@@ -103,12 +103,13 @@ export function ChartsView({
       {tracks.length === 0 ? (
         <div className="py-16 text-center text-sm text-zinc-400">No chart entries found right now.</div>
       ) : (
-        <div className="space-y-1">
+        <section aria-label="Trending chart tracks" className="space-y-1">
           {tracks.map((track, idx) => (
             <TrackRow
               key={track.id}
               track={track}
               index={idx}
+              priority={idx < 4}
               isCurrent={currentTrack?.id === track.id}
               isPlaying={isPlaying}
               isLiked={likedIds.has(track.id)}
@@ -121,7 +122,7 @@ export function ChartsView({
               onNavigate={onNavigate}
             />
           ))}
-        </div>
+        </section>
       )}
     </div>
   );

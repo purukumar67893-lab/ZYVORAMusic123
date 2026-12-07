@@ -216,6 +216,8 @@ export function YouTubeAudioEngine({
 
   return (
     <div
+      role={showVideoFrame ? 'region' : undefined}
+      aria-label={showVideoFrame ? (trackTitle ? `Video player for ${trackTitle}` : 'Music video player') : undefined}
       className={
         showVideoFrame
           ? 'fixed bottom-24 right-4 sm:right-6 z-[60] w-[320px] sm:w-[380px] rounded-xl overflow-hidden bg-[#141418] border border-white/[0.12] shadow-2xl'
@@ -234,7 +236,7 @@ export function YouTubeAudioEngine({
             aria-label="Minimize video"
             className="p-1 text-zinc-400 hover:text-white rounded"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -242,7 +244,8 @@ export function YouTubeAudioEngine({
         <iframe
           key={videoId}
           ref={iframeRef}
-          title={trackTitle || 'ZYVCRAMusic Player'}
+          tabIndex={showVideoFrame ? undefined : -1}
+          title={trackTitle ? `${trackTitle} audio player` : 'Sonora audio player'}
           src={embedSrc}
           onLoad={() => {
             playerReadyRef.current = true;

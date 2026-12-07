@@ -3,6 +3,7 @@ import fs from 'fs';
 import http from 'http';
 import crypto from 'crypto';
 import path from 'path';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -116,7 +117,7 @@ async function verifyFirebaseBearer(req: express.Request): Promise<Authenticated
     const email = typeof payload.email === 'string' ? payload.email : '';
     const emailVerified = payload.email_verified === true;
     const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
-    const name = (rawName || email.split('@')[0] || 'ZYVCRAMusic Listener').slice(0, 120);
+    const name = (rawName || email.split('@')[0] || 'Sonora Listener').slice(0, 120);
 
     if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
       throw Object.assign(new Error('Invalid account identifier.'), { status: 401 });
@@ -499,7 +500,7 @@ async function syncUserProfileAndUsage(authUser: AuthenticatedUser): Promise<{
   };
 }
 
-// Simple TTL Cache for live ZYVCRAMusic API responses
+// Simple TTL Cache for live Sonora API responses
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -722,7 +723,7 @@ function extractArtists(item: Record<string, unknown>): ArtistRef[] {
     }
   }
 
-  return [{ name: 'ZYVCRAMusic' }];
+  return [{ name: 'Sonora' }];
 }
 
 function normalizeTrack(raw: unknown, fallbackThumb = '', fallbackAlbum?: { id?: string; name: string }): TrackItem | null {
@@ -938,12 +939,230 @@ function normalizeRawBrowseItem(raw: Record<string, unknown>): MediaCardItem | n
   };
 }
 
+const COMPRESSIBLE_CONTENT_TYPE =
+  /^(?:text\/|application\/(?:javascript|json|xml|manifest\+json|xhtml\+xml|ld\+json)|image\/svg\+xml)/i;
+
+function createCompressionMiddleware(): express.RequestHandler {
+  return (req, res, next) => {
+    if (req.method === 'HEAD') return next();
+    const accept = String(req.headers['accept-encoding'] || '');
+    const encoding: 'br' | 'gzip' | null = /\bbr\b/i.test(accept)
+      ? 'br'
+      : /\bgzip\b/i.test(accept)
+        ? 'gzip'
+        : null;
+    if (!encoding) return next();
+
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    let decided = false;
+    let compressor: zlib.BrotliCompress | zlib.Gzip | null = null;
+
+    const init = () => {
+      if (decided) return;
+      decided = true;
+
+      if (
+        res.headersSent ||
+        res.statusCode === 204 ||
+        res.statusCode === 304 ||
+        res.getHeader('content-encoding')
+      ) {
+        return;
+      }
+
+      const cacheControl = String(res.getHeader('cache-control') || '');
+      if (/no-transform/i.test(cacheControl)) return;
+
+      const contentType = String(res.getHeader('content-type') || '');
+      if (!COMPRESSIBLE_CONTENT_TYPE.test(contentType)) return;
+
+      const contentLengthHeader = res.getHeader('content-length');
+      if (contentLengthHeader !== undefined && Number(contentLengthHeader) < 1024) {
+        return;
+      }
+
+      res.removeHeader('content-length');
+      res.setHeader('Content-Encoding', encoding);
+      res.vary('Accept-Encoding');
+
+      compressor =
+        encoding === 'br'
+          ? zlib.createBrotliCompress({
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+            })
+          : zlib.createGzip({ level: 6 });
+
+      let compressorPaused = false;
+      compressor.on('data', (chunk: Buffer) => {
+        if (!origWrite(chunk)) {
+          compressorPaused = true;
+          compressor?.pause();
+        }
+      });
+      compressor.on('drain', () => {
+        res.emit('drain');
+      });
+      res.on('drain', () => {
+        if (compressorPaused) {
+          compressorPaused = false;
+          compressor?.resume();
+        }
+      });
+      compressor.on('end', () => {
+        origEnd();
+      });
+      compressor.on('error', () => {
+        if (!res.writableEnded) origEnd();
+      });
+    };
+
+    res.on('close', () => {
+      if (compressor) compressor.destroy();
+    });
+
+    res.write = ((
+      chunk: unknown,
+      encodingOrCb?: BufferEncoding | ((error?: Error | null) => void),
+      cb?: (error?: Error | null) => void
+    ) => {
+      init();
+      if (!compressor) {
+        return origWrite(
+          chunk as never,
+          encodingOrCb as never,
+          cb as never
+        );
+      }
+      if (typeof encodingOrCb === 'function') {
+        return compressor.write(chunk as Buffer, encodingOrCb);
+      }
+      if (encodingOrCb !== undefined) {
+        return compressor.write(chunk as Buffer, encodingOrCb, cb);
+      }
+      return compressor.write(chunk as Buffer, cb);
+    }) as typeof res.write;
+
+    res.end = ((
+      chunk?: unknown,
+      encodingOrCb?: BufferEncoding | (() => void),
+      cb?: () => void
+    ) => {
+      init();
+      if (!compressor) {
+        return origEnd(
+          chunk as never,
+          encodingOrCb as never,
+          cb as never
+        );
+      }
+      if (typeof chunk === 'function') {
+        compressor.end(chunk as () => void);
+      } else if (chunk === undefined) {
+        compressor.end();
+      } else if (typeof encodingOrCb === 'function') {
+        compressor.end(chunk as Buffer, encodingOrCb);
+      } else if (encodingOrCb !== undefined) {
+        compressor.end(chunk as Buffer, encodingOrCb, cb);
+      } else {
+        compressor.end(chunk as Buffer, cb);
+      }
+      return res;
+    }) as typeof res.end;
+
+    next();
+  };
+}
+
+const FRAME_ANCESTORS_DIRECTIVE =
+  "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.ai.studio https://*.google.com https://*.googleusercontent.com";
+
+const PROD_HTML_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://apis.google.com https://www.youtube.com https://s.ytimg.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com https://*.ggpht.com https://i.ytimg.com https://*.ytimg.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseapp.com",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://*.firebaseapp.com https://accounts.google.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  FRAME_ANCESTORS_DIRECTIVE,
+  "trusted-types default sonoraui",
+  "require-trusted-types-for 'script'",
+].join('; ');
+
+const DEV_BASELINE_CSP = [
+  "object-src 'none'",
+  "base-uri 'self'",
+  FRAME_ANCESTORS_DIRECTIVE,
+].join('; ');
+
 async function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (IS_PROD || req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (!req.path.startsWith('/api/') && !req.path.startsWith('/assets/')) {
+      res.setHeader('Content-Security-Policy', IS_PROD ? PROD_HTML_CSP : DEV_BASELINE_CSP);
+    }
+    next();
+  });
+
+  app.use('/api/ai', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Vary', 'Authorization');
+    next();
+  });
+
+  app.use('/api/ytmusic', (req, res, next) => {
+    if (req.method === 'GET') {
+      const shortTtl =
+        req.path.startsWith('/suggestions') ||
+        req.path.startsWith('/search') ||
+        req.path.startsWith('/up-next') ||
+        req.path.startsWith('/fallback');
+      res.setHeader(
+        'Cache-Control',
+        shortTtl
+          ? 'public, max-age=60, stale-while-revalidate=120'
+          : 'public, max-age=120, stale-while-revalidate=300'
+      );
+
+      const origWrite = res.write.bind(res);
+      const origEnd = res.end.bind(res);
+      const syncErrorCacheHeader = () => {
+        if (!res.headersSent && res.statusCode >= 400) {
+          res.setHeader('Cache-Control', 'no-store, max-age=0');
+        }
+      };
+      res.write = ((...args: unknown[]) => {
+        syncErrorCacheHeader();
+        return origWrite(...(args as [unknown]));
+      }) as typeof res.write;
+      res.end = ((...args: unknown[]) => {
+        syncErrorCacheHeader();
+        return origEnd(...(args as []));
+      }) as typeof res.end;
+    }
+    next();
+  });
+
+  app.use(createCompressionMiddleware());
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'zyvcramusic-ytmusic-api' });
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.json({ ok: true, service: 'sonora-ytmusic-api' });
   });
 
   // 1. Home Feed (enriched with Explore + Phonk & Drift live tracks)
@@ -1007,8 +1226,8 @@ async function createApp() {
       const payload: HomeFeedResponse = { sections };
       return res.json(setCached('home', payload, 5 * 60 * 1000));
     } catch (err) {
-      console.error('Error fetching ZYVCRAMusic home:', err);
-      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic home feed' });
+      console.error('Error fetching Sonora home:', err);
+      return res.status(500).json({ error: 'Failed to load Sonora home feed' });
     }
   });
 
@@ -1087,8 +1306,8 @@ async function createApp() {
 
       return res.json(setCached('explore', payload, 5 * 60 * 1000));
     } catch (err) {
-      console.error('Error fetching ZYVCRAMusic explore:', err);
-      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic explore' });
+      console.error('Error fetching Sonora explore:', err);
+      return res.status(500).json({ error: 'Failed to load Sonora explore' });
     }
   });
 
@@ -1250,7 +1469,7 @@ async function createApp() {
             topResult = {
               id: videoId,
               title,
-              artists: [{ name: subtitle.split('•')[1]?.trim() || 'ZYVCRAMusic' }],
+              artists: [{ name: subtitle.split('•')[1]?.trim() || 'Sonora' }],
               thumbnail: thumb,
               itemType: 'song',
             };
@@ -1339,8 +1558,8 @@ async function createApp() {
 
       return res.json(setCached(cacheKey, response, 2 * 60 * 1000));
     } catch (err) {
-      console.error('Error searching ZYVCRAMusic:', err);
-      return res.status(500).json({ error: 'Search failed on ZYVCRAMusic' });
+      console.error('Error searching Sonora:', err);
+      return res.status(500).json({ error: 'Search failed on Sonora' });
     }
   });
 
@@ -1466,7 +1685,7 @@ async function createApp() {
         .filter((t): t is TrackItem => t !== null)
         .map((t) => ({
           ...t,
-          artists: t.artists.length > 0 && t.artists[0].name !== 'ZYVCRAMusic' ? t.artists : artists,
+          artists: t.artists.length > 0 && t.artists[0].name !== 'Sonora' ? t.artists : artists,
         }));
 
       const payload: AlbumDetailResponse = {
@@ -1638,7 +1857,7 @@ async function createApp() {
           }
         }
         if (artists.length === 0) {
-          artists.push({ name: byline.split('•')[0]?.trim() || 'ZYVCRAMusic' });
+          artists.push({ name: byline.split('•')[0]?.trim() || 'Sonora' });
         }
 
         tracks.push({
@@ -1655,6 +1874,140 @@ async function createApp() {
     } catch (err) {
       console.error('Error fetching up next:', err);
       return res.status(500).json({ error: 'Failed to load Up Next queue' });
+    }
+  });
+
+  // 9b. Individual Song Detail & Related Tracks
+  app.get('/api/ytmusic/song/:videoId', async (req, res) => {
+    try {
+      const videoId = req.params.videoId;
+      const cacheKey = `song:${videoId}`;
+      const cached = getCached<{ track: TrackItem; relatedTracks: TrackItem[] }>(cacheKey);
+      if (cached) return res.json(cached);
+
+      const yt = await getYouTubeClient();
+      const [infoRes, upNextRes] = await Promise.allSettled([
+        yt.music.getInfo(videoId),
+        yt.music.getUpNext(videoId),
+      ]);
+
+      const relatedTracks: TrackItem[] = [];
+      if (upNextRes.status === 'fulfilled') {
+        for (const raw of (upNextRes.value.contents as unknown[]) || []) {
+          const item = raw as Record<string, unknown>;
+          const id = typeof item.video_id === 'string' ? item.video_id : '';
+          if (!id) continue;
+          const title = extractText(item.title) || 'Untitled';
+          const byline = extractText(item.short_byline);
+          const duration = extractText(item.length_text);
+          const thumbnail = extractThumbnail(item, 544);
+
+          const artists: ArtistRef[] = [];
+          const bylineObj = item.short_byline as Record<string, unknown> | undefined;
+          if (bylineObj && Array.isArray(bylineObj.runs)) {
+            for (const run of bylineObj.runs as Array<Record<string, unknown>>) {
+              const runText = extractText(run.text).trim();
+              const browseId = String(
+                ((run.endpoint as Record<string, unknown> | undefined)?.payload as Record<string, unknown> | undefined)
+                  ?.browseId || ''
+              );
+              if (browseId.startsWith('UC') && runText) {
+                artists.push({ name: runText, id: browseId });
+              }
+            }
+          }
+          if (artists.length === 0) {
+            artists.push({ name: byline.split('•')[0]?.trim() || 'Sonora' });
+          }
+
+          relatedTracks.push({
+            id,
+            title,
+            artists,
+            duration: duration || undefined,
+            thumbnail,
+            itemType: 'song',
+          });
+        }
+      }
+
+      const matchedFromUpNext = relatedTracks.find((t) => t.id === videoId) || null;
+      const basicInfo =
+        infoRes.status === 'fulfilled'
+          ? (infoRes.value as unknown as {
+              basic_info?: {
+                id?: string;
+                title?: string;
+                author?: string;
+                channel_id?: string;
+                duration?: number;
+                thumbnail?: Array<{ url?: string; width?: number }>;
+              };
+            })?.basic_info
+          : undefined;
+
+      const infoThumbs = Array.isArray(basicInfo?.thumbnail) ? basicInfo.thumbnail : [];
+      const bestThumb =
+        infoThumbs[infoThumbs.length - 1]?.url ||
+        matchedFromUpNext?.thumbnail ||
+        `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+
+      const durationSec =
+        typeof basicInfo?.duration === 'number' && basicInfo.duration > 0
+          ? basicInfo.duration
+          : undefined;
+
+      const formatSecs = (s: number) => {
+        const mins = Math.floor(s / 60);
+        const secs = Math.floor(s % 60);
+        return `${mins}:${String(secs).padStart(2, '0')}`;
+      };
+
+      const resolvedArtists =
+        matchedFromUpNext &&
+        matchedFromUpNext.artists.length > 0 &&
+        matchedFromUpNext.artists[0].name !== 'Sonora'
+          ? matchedFromUpNext.artists
+          : [
+              {
+                name: basicInfo?.author || matchedFromUpNext?.artists?.[0]?.name || 'Sonora',
+                ...(basicInfo?.channel_id ? { id: basicInfo.channel_id } : {}),
+              },
+            ];
+
+      const track: TrackItem = matchedFromUpNext
+        ? {
+            ...matchedFromUpNext,
+            title: basicInfo?.title || matchedFromUpNext.title,
+            artists: resolvedArtists,
+            thumbnail: bestThumb,
+            durationSeconds: durationSec ?? matchedFromUpNext.durationSeconds,
+            duration: matchedFromUpNext.duration || (durationSec ? formatSecs(durationSec) : undefined),
+          }
+        : {
+            id: videoId,
+            title: basicInfo?.title || 'Song on Sonora',
+            artists: [
+              {
+                name: basicInfo?.author || 'Sonora Artist',
+                ...(basicInfo?.channel_id ? { id: basicInfo.channel_id } : {}),
+              },
+            ],
+            thumbnail: bestThumb,
+            durationSeconds: durationSec,
+            duration: durationSec ? formatSecs(durationSec) : undefined,
+            itemType: 'song',
+          };
+
+      const payload = {
+        track,
+        relatedTracks: relatedTracks.filter((t) => t.id !== videoId),
+      };
+
+      return res.json(setCached(cacheKey, payload, 10 * 60 * 1000));
+    } catch (err) {
+      console.error('Error fetching song detail:', err);
+      return res.status(500).json({ error: 'Failed to load song details' });
     }
   });
 
@@ -1750,7 +2103,7 @@ async function createApp() {
           model: 'gemini-4-hydrogen',
           contents: `Mode: ${mode}\nUser Request: ${rawPrompt}`,
           config: {
-            systemInstruction: `You are ZYVCRAMusic Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
+            systemInstruction: `You are Sonora Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1783,7 +2136,7 @@ async function createApp() {
           // Use raw text fallback if JSON parsing fails
         }
 
-        const safeTitle = parsedTitle.slice(0, 160) || 'ZYVCRAMusic AI Output';
+        const safeTitle = parsedTitle.slice(0, 160) || 'Sonora AI Output';
         const safeContent = parsedContent.slice(0, 10000) || 'No output generated.';
         const generationId = `gen_${crypto.randomUUID().replace(/-/g, '')}`;
         const nextUsed = synced.usage.usedCredits + 1;
@@ -1875,12 +2228,16 @@ async function createApp() {
   // 12. SEO Sitemap & Robots endpoints (must run before Vite/SPA fallback so XML is never served as HTML)
   const CANONICAL_SITE_URL = 'https://sonora-8547.ai.studio';
 
-  const SITEMAP_PATHS: Array<{ path: string; changefreq: 'daily' | 'weekly'; priority: string }> = [
-    { path: '/', changefreq: 'daily', priority: '1.0' },
-    { path: '/explore', changefreq: 'daily', priority: '0.9' },
-    { path: '/charts', changefreq: 'daily', priority: '0.9' },
-    { path: '/moods', changefreq: 'weekly', priority: '0.8' },
-    { path: '/ai-studio', changefreq: 'weekly', priority: '0.8' },
+  const SITEMAP_PATHS: string[] = [
+    '/',
+    '/songs',
+    '/albums',
+    '/artists',
+    '/playlists',
+    '/explore',
+    '/charts',
+    '/moods',
+    '/ai-studio',
   ];
 
   const escapeXml = (str: string) =>
@@ -1892,15 +2249,11 @@ async function createApp() {
       .replace(/'/g, '&apos;');
 
   app.get(['/sitemap.xml', '/sitemap.xml/', '/sitemap_index.xml'], (_req, res) => {
-    const today = new Date().toISOString().slice(0, 10);
     const urlEntries = SITEMAP_PATHS.map(
-      ({ path: routePath, changefreq, priority }) =>
+      (routePath) =>
         [
           '  <url>',
           `    <loc>${escapeXml(`${CANONICAL_SITE_URL}${routePath}`)}</loc>`,
-          `    <lastmod>${today}</lastmod>`,
-          `    <changefreq>${changefreq}</changefreq>`,
-          `    <priority>${priority}</priority>`,
           '  </url>',
         ].join('\n')
     ).join('\n');
@@ -1925,69 +2278,123 @@ async function createApp() {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.send(`${SITEMAP_PATHS.map((p) => `${CANONICAL_SITE_URL}${p.path}`).join('\n')}\n`);
+    return res.send(`${SITEMAP_PATHS.map((p) => `${CANONICAL_SITE_URL}${p}`).join('\n')}\n`);
   });
 
   app.get('/robots.txt', (_req, res) => {
     res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`);
+    return res.send(`User-agent: *\nAllow: /\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`);
+  });
+
+  app.get('/llms.txt', (_req, res) => {
+    const prodLlms = path.resolve(__dirname, 'dist', 'llms.txt');
+    const publicLlms = path.resolve(__dirname, 'public', 'llms.txt');
+    const filePath = fs.existsSync(prodLlms) ? prodLlms : publicLlms;
+    res.status(200);
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.sendFile(filePath);
+  });
+
+  app.get('/.well-known/ard.json', (_req, res) => {
+    const prodArd = path.resolve(__dirname, 'dist', '.well-known', 'ard.json');
+    const publicArd = path.resolve(__dirname, 'public', '.well-known', 'ard.json');
+    const filePath = fs.existsSync(prodArd) ? prodArd : publicArd;
+    res.status(200);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.sendFile(filePath);
+  });
+
+  app.get('/favicon.ico', (_req, res) => {
+    const prodIcon = path.resolve(__dirname, 'dist', 'favicon.svg');
+    const publicIcon = path.resolve(__dirname, 'public', 'favicon.svg');
+    const iconPath = fs.existsSync(prodIcon) ? prodIcon : publicIcon;
+    if (fs.existsSync(iconPath)) {
+      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(iconPath);
+    }
+    return res.status(204).end();
   });
 
   const ROUTE_SEO_META: Record<
     string,
-    { title: string; description: string; keywords: string; canonicalPath: string; robots: string }
+    { title: string; description: string; ogDescription?: string; canonicalPath: string; robots: string }
   > = {
     '/': {
-      title: 'ZYVCRAMusic – Official Website',
+      title: 'Sonora - Discover and Listen to Music',
       description:
-        'ZYVCRAMusic – Official Website. Stream live music, trending global charts, curated moods, full albums, artist discographies, synced lyrics, and AI music studio tools online.',
-      keywords:
-        'ZYVCRAMusic, ZYVCRAMusic official website, ZYVCRAMusic music streaming, ZYVCRAMusic charts, ZYVCRAMusic moods, ZYVCRAMusic AI studio, live music streaming, synced lyrics',
+        'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+      ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
       canonicalPath: '/',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: 'index, follow',
+    },
+    '/songs': {
+      title: 'Songs - Listen to Top Tracks | Sonora',
+      description:
+        'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+      canonicalPath: '/songs',
+      robots: 'index, follow',
+    },
+    '/albums': {
+      title: 'Albums - Discover New Music Releases | Sonora',
+      description:
+        'Browse new album releases, singles, and complete tracklists on Sonora.',
+      canonicalPath: '/albums',
+      robots: 'index, follow',
+    },
+    '/artists': {
+      title: 'Artists - Explore Top Musicians | Sonora',
+      description:
+        'Discover popular artists, top songs, albums, and discographies on Sonora.',
+      canonicalPath: '/artists',
+      robots: 'index, follow',
+    },
+    '/playlists': {
+      title: 'Playlists - Curated Moods & Mixes | Sonora',
+      description:
+        'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+      canonicalPath: '/playlists',
+      robots: 'index, follow',
     },
     '/explore': {
-      title: 'Explore Music, New Releases & Genres – ZYVCRAMusic',
+      title: 'Explore Music, Albums & Genres | Sonora',
       description:
-        'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
-      keywords:
-        'ZYVCRAMusic explore, ZYVCRAMusic new releases, trending songs, music genres, albums',
+        'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
       canonicalPath: '/explore',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: 'index, follow',
     },
     '/charts': {
-      title: 'Trending Music Charts & Top Songs – ZYVCRAMusic',
+      title: 'Trending Music Charts & Top Songs | Sonora',
       description:
-        'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
-      keywords:
-        'ZYVCRAMusic charts, ZYVCRAMusic top songs, trending music charts, viral hits',
+        'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
       canonicalPath: '/charts',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: 'index, follow',
     },
     '/moods': {
-      title: 'Moods, Genres & Curated Radio Mixes – ZYVCRAMusic',
+      title: 'Moods, Genres & Curated Radio Mixes | Sonora',
       description:
-        'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
-      keywords:
-        'ZYVCRAMusic moods, ZYVCRAMusic genres, phonk radio, workout playlists, chill music',
+        'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
       canonicalPath: '/moods',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: 'index, follow',
     },
     '/ai-studio': {
-      title: 'AI Music Studio & Lyrics Generator – ZYVCRAMusic',
+      title: 'AI Music Studio & Lyrics Generator | Sonora',
       description:
-        'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
-      keywords:
-        'ZYVCRAMusic AI Studio, AI lyrics generator, AI playlist creator, ZYVCRAMusic',
+        'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
       canonicalPath: '/ai-studio',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: 'index, follow',
     },
     '/library': {
-      title: 'Your Music Library – ZYVCRAMusic',
-      description: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
-      keywords: 'ZYVCRAMusic library, liked songs, playlists',
+      title: 'Your Music Library | Sonora',
+      description: 'Access your liked songs, listening history, and custom playlists on Sonora.',
       canonicalPath: '/library',
       robots: 'noindex, follow',
     },
@@ -2000,13 +2407,66 @@ async function createApp() {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  const applyRouteSeoToHtml = (html: string, reqPath: string) => {
+  const resolveRouteSeoMeta = (reqPath: string) => {
     const cleanPath = reqPath.replace(/\/+$/, '') || '/';
-    const meta = ROUTE_SEO_META[cleanPath] || ROUTE_SEO_META['/'];
+    if (ROUTE_SEO_META[cleanPath]) {
+      return ROUTE_SEO_META[cleanPath];
+    }
+    if (cleanPath.startsWith('/song/')) {
+      const id = decodeURIComponent(cleanPath.slice('/song/'.length));
+      const cached = getCached<{ track: TrackItem }>(`song:${id}`);
+      const songTitle = cached?.track?.title || 'Song';
+      const artistName = cached?.track?.artists?.map((a) => a.name).join(', ') || 'Artist';
+      return {
+        title: `${songTitle} - ${artistName} | Sonora`,
+        description: `Listen to ${songTitle} by ${artistName} on Sonora. Explore the album and discover more music.`,
+        canonicalPath: `/song/${encodeURIComponent(id)}`,
+        robots: 'index, follow',
+      };
+    }
+    if (cleanPath.startsWith('/album/')) {
+      const id = decodeURIComponent(cleanPath.slice('/album/'.length));
+      const cached = getCached<AlbumDetailResponse>(`album:${id}`);
+      const albumTitle = cached?.title || 'Album';
+      const artistName = cached?.artists?.map((a) => a.name).join(', ') || 'Artist';
+      return {
+        title: `${albumTitle} - ${artistName} | Sonora`,
+        description: `Listen to ${albumTitle} by ${artistName} on Sonora. Stream full album tracks and discover more music.`,
+        canonicalPath: `/album/${encodeURIComponent(id)}`,
+        robots: 'index, follow',
+      };
+    }
+    if (cleanPath.startsWith('/artist/')) {
+      const id = decodeURIComponent(cleanPath.slice('/artist/'.length));
+      const cached = getCached<ArtistDetailResponse>(`artist:${id}`);
+      const artistName = cached?.name || 'Artist';
+      return {
+        title: `${artistName} | Sonora`,
+        description: `Listen to top songs, albums, and singles by ${artistName} on Sonora.`,
+        canonicalPath: `/artist/${encodeURIComponent(id)}`,
+        robots: 'index, follow',
+      };
+    }
+    if (cleanPath.startsWith('/playlist/')) {
+      const id = decodeURIComponent(cleanPath.slice('/playlist/'.length));
+      const cached = getCached<PlaylistDetailResponse>(`playlist:${id}`);
+      const playlistTitle = cached?.title || 'Playlist';
+      return {
+        title: `${playlistTitle} | Sonora`,
+        description: `Listen to the ${playlistTitle} playlist on Sonora. Stream curated tracks and discover new music.`,
+        canonicalPath: `/playlist/${encodeURIComponent(id)}`,
+        robots: 'index, follow',
+      };
+    }
+    return ROUTE_SEO_META['/'];
+  };
+
+  const applyRouteSeoToHtml = (html: string, reqPath: string) => {
+    const meta = resolveRouteSeoMeta(reqPath);
     const canonicalUrl = `${CANONICAL_SITE_URL}${meta.canonicalPath}`;
     const safeTitle = escapeHtmlAttr(meta.title);
     const safeDesc = escapeHtmlAttr(meta.description);
-    const safeKeywords = escapeHtmlAttr(meta.keywords);
+    const safeOgDesc = escapeHtmlAttr(meta.ogDescription || meta.description);
 
     return html
       .replace(/<title>[\s\S]*?<\/title>/, `<title>${safeTitle}</title>`)
@@ -2019,10 +2479,6 @@ async function createApp() {
         `<meta name="description" content="${safeDesc}" />`
       )
       .replace(
-        /<meta\s+name="keywords"[\s\S]*?\/>/,
-        `<meta name="keywords" content="${safeKeywords}" />`
-      )
-      .replace(
         /<meta\s+property="og:url"[\s\S]*?\/>/,
         `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`
       )
@@ -2032,7 +2488,7 @@ async function createApp() {
       )
       .replace(
         /<meta\s+property="og:description"[\s\S]*?\/>/,
-        `<meta property="og:description" content="${safeDesc}" />`
+        `<meta property="og:description" content="${safeOgDesc}" />`
       )
       .replace(
         /<meta\s+name="twitter:title"[\s\S]*?\/>/,
@@ -2040,7 +2496,7 @@ async function createApp() {
       )
       .replace(
         /<meta\s+name="twitter:description"[\s\S]*?\/>/,
-        `<meta name="twitter:description" content="${safeDesc}" />`
+        `<meta name="twitter:description" content="${safeOgDesc}" />`
       )
       .replace(
         /<link\s+rel="canonical"[\s\S]*?\/>/,
@@ -2091,24 +2547,55 @@ async function createApp() {
     const distIndexHtmlPath = path.join(distPath, 'index.html');
     let cachedDistHtml: string | null = null;
 
-    app.use(express.static(distPath, { index: false }));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.includes('/dist/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(?:svg|png|jpg|jpeg|webp|ico|woff2)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          } else if (/(?:sitemap\.xml|robots\.txt|llms\.txt|ard\.json)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
+      })
+    );
+
+    app.get('/assets/*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      return res.status(404).end();
+    });
+
     app.get('*', (req, res) => {
       try {
         if (!cachedDistHtml) {
           cachedDistHtml = fs.readFileSync(distIndexHtmlPath, 'utf8');
         }
         const html = applyRouteSeoToHtml(cachedDistHtml, req.path);
+        const etag = `"${crypto.createHash('sha256').update(html).digest('hex').slice(0, 16)}"`;
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.setHeader('ETag', etag);
+        if (req.headers['if-none-match'] === etag) {
+          return res.status(304).end();
+        }
         res.status(200);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.send(html);
       } catch {
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         return res.sendFile(distIndexHtmlPath);
       }
     });
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`ZYVCRAMusic server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Sonora server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

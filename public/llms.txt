@@ -1,0 +1,31 @@
+# Sonora
+
+> Sonora is a music streaming and discovery web application where listeners can search songs, explore trending charts, browse albums and artists, view lyrics, and manage personal playlists.
+
+Base URL: https://sonora-8547.ai.studio/
+
+Sonora streams public music videos and audio tracks through an embedded player. All public discovery pages support direct URL routing without requiring user authentication. Personal liked songs and custom playlists are stored locally in the listener's browser, while optional Google sign-in unlocks daily AI curation credits in AI Studio. Sonora does not provide unauthorized audio file downloads and does not expose private account credentials or API keys.
+
+## Core Pages
+
+- [Home](https://sonora-8547.ai.studio/): Main discovery feed with genre filters (Phonk & Drift, Hip-Hop, Electronic, Pop, Lo-Fi, Workout, Bollywood & Desi, Rock, R&B), quick picks, and curated music shelves.
+- [Songs](https://sonora-8547.ai.studio/songs): Live trending songs and top playable tracks with instant playback and queue actions.
+- [Albums](https://sonora-8547.ai.studio/albums): New album releases, singles, EPs, and featured catalog collections.
+- [Artists](https://sonora-8547.ai.studio/artists): Directory of popular musicians, singers, bands, and artist discographies.
+- [Playlists](https://sonora-8547.ai.studio/playlists): Curated mood mixes, genre stations, and themed playlists.
+- [Explore](https://sonora-8547.ai.studio/explore): New releases, trending tracks, and mood and genre categories in one overview.
+- [Charts](https://sonora-8547.ai.studio/charts): Live worldwide trending music charts with full-list play and shuffle controls.
+- [Moods & Genres](https://sonora-8547.ai.studio/moods): Curated mood and genre directories linking to station playlists.
+- [AI Studio](https://sonora-8547.ai.studio/ai-studio): Optional signed-in workspace for AI-assisted playlist concepts, original lyrics, and track production insights.
+
+## Dynamic Public Routes
+
+- `https://sonora-8547.ai.studio/song/{videoId}`: Individual song page with artist credits, album link, lyrics when available, and related tracks.
+- `https://sonora-8547.ai.studio/album/{albumId}`: Album detail page with full tracklist and artist links.
+- `https://sonora-8547.ai.studio/artist/{artistId}`: Artist profile with top songs, albums, singles, and related artists.
+- `https://sonora-8547.ai.studio/playlist/{playlistId}`: Public playlist detail page with playable tracklist.
+
+## Machine-Readable Discovery
+
+- [ARD Manifest](https://sonora-8547.ai.studio/.well-known/ard.json): Agentic Resource Discovery (ARD) catalog describing Sonora public discovery guides and WebMCP client capabilities.
+- [XML Sitemap](https://sonora-8547.ai.studio/sitemap.xml): Search engine sitemap listing Sonora indexable catalog routes.

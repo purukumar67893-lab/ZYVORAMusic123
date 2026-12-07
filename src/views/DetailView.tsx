@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Play, Shuffle } from 'lucide-react';
 import { ytMusicApi } from '../lib/api';
+import { applyClientSeo, SITE_URL } from '../lib/seo';
 import type {
   AlbumDetailResponse,
   ArtistDetailResponse,
@@ -76,6 +77,61 @@ export function DetailView({
     };
   }, [mode, id]);
 
+  useEffect(() => {
+    if (mode === 'artist' && artist) {
+      applyClientSeo({
+        title: `${artist.name} | Sonora`,
+        description: `Listen to top songs, albums, and singles by ${artist.name} on Sonora.`,
+        canonicalPath: `/artist/${encodeURIComponent(artist.id)}`,
+        ogType: 'music.musician',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'MusicGroup',
+          name: artist.name,
+          url: `${SITE_URL}/artist/${encodeURIComponent(artist.id)}`,
+          image: artist.thumbnail || `${SITE_URL}/favicon.svg`,
+          description: artist.description || `Listen to ${artist.name} on Sonora.`,
+        },
+      });
+    } else if (mode === 'album' && album) {
+      const artistNames = album.artists.map((a) => a.name).join(', ') || 'Sonora';
+      applyClientSeo({
+        title: `${album.title} - ${artistNames} | Sonora`,
+        description: `Listen to ${album.title} by ${artistNames} on Sonora. Stream full album tracks and discover more music.`,
+        canonicalPath: `/album/${encodeURIComponent(album.id)}`,
+        ogType: 'music.album',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'MusicAlbum',
+          name: album.title,
+          url: `${SITE_URL}/album/${encodeURIComponent(album.id)}`,
+          image: album.thumbnail || `${SITE_URL}/favicon.svg`,
+          numTracks: album.tracks.length,
+          byArtist: album.artists.map((a) => ({
+            '@type': 'MusicGroup',
+            name: a.name,
+            ...(a.id ? { url: `${SITE_URL}/artist/${encodeURIComponent(a.id)}` } : {}),
+          })),
+        },
+      });
+    } else if (mode === 'playlist' && playlist) {
+      applyClientSeo({
+        title: `${playlist.title} | Sonora`,
+        description: `Listen to the ${playlist.title} playlist on Sonora. Stream curated tracks and discover new music.`,
+        canonicalPath: `/playlist/${encodeURIComponent(playlist.id)}`,
+        ogType: 'music.playlist',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'MusicPlaylist',
+          name: playlist.title,
+          url: `${SITE_URL}/playlist/${encodeURIComponent(playlist.id)}`,
+          image: playlist.thumbnail || `${SITE_URL}/favicon.svg`,
+          numTracks: playlist.tracks.length,
+        },
+      });
+    }
+  }, [mode, artist, album, playlist]);
+
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
@@ -97,18 +153,26 @@ export function DetailView({
   }
 
   if (error) {
-    return <div className="py-16 text-center text-sm text-[#FF2D55]">{error}</div>;
+    return <div className="py-16 text-center text-sm text-[#FF4D6D]">{error}</div>;
   }
 
   if (mode === 'artist' && artist) {
     return (
       <div className="space-y-10 pb-8">
-        <header className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-[#141418] min-h-[240px] flex items-end">
+        <section
+          aria-labelledby="detail-page-title"
+          className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-[#141418] min-h-[240px] flex items-end"
+        >
           {artist.thumbnail && (
             <img
               src={artist.thumbnail}
-              alt={artist.name}
+              alt={`${artist.name} artist portrait`}
+              width={1200}
+              height={320}
               referrerPolicy="no-referrer"
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover opacity-50"
             />
           )}
@@ -119,7 +183,10 @@ export function DetailView({
               <div className="text-xs font-medium text-zinc-300">
                 Artist{artist.subscribers ? ` · ${artist.subscribers}` : ''}
               </div>
-              <h1 className="font-display text-3xl md:text-5xl font-bold text-white tracking-tight">
+              <h1
+                id="detail-page-title"
+                className="font-display text-3xl md:text-5xl font-bold text-white tracking-tight"
+              >
                 {artist.name}
               </h1>
               {artist.description && (
@@ -132,9 +199,9 @@ export function DetailView({
                 <button
                   type="button"
                   onClick={() => onPlayTrack(artist.topSongs[0], artist.topSongs)}
-                  className="h-11 px-5 rounded-lg bg-[#FF2D55] hover:bg-[#E12248] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="h-11 px-5 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  <Play className="w-4 h-4 fill-white" />
+                  <Play aria-hidden="true" className="w-4 h-4 fill-white" />
                   <span>Play Top Songs</span>
                 </button>
                 <button
@@ -145,17 +212,19 @@ export function DetailView({
                   }}
                   className="h-11 px-4 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  <Shuffle className="w-4 h-4" />
+                  <Shuffle aria-hidden="true" className="w-4 h-4" />
                   <span>Shuffle</span>
                 </button>
               </div>
             )}
           </div>
-        </header>
+        </section>
 
         {artist.topSongs.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="font-display text-xl font-semibold text-white">Top Songs</h2>
+          <section aria-labelledby="artist-top-songs" className="space-y-3">
+            <h2 id="artist-top-songs" className="font-display text-xl font-semibold text-white">
+              Top Songs
+            </h2>
             <div className="space-y-1">
               {artist.topSongs.map((track, idx) => (
                 <TrackRow
@@ -179,8 +248,10 @@ export function DetailView({
         )}
 
         {artist.albums.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="font-display text-xl font-semibold text-white">Albums</h2>
+          <section aria-labelledby="artist-albums" className="space-y-4">
+            <h2 id="artist-albums" className="font-display text-xl font-semibold text-white">
+              Albums
+            </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {artist.albums.map((item) => (
                 <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -190,8 +261,10 @@ export function DetailView({
         )}
 
         {artist.singles.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="font-display text-xl font-semibold text-white">Singles & EPs</h2>
+          <section aria-labelledby="artist-singles" className="space-y-4">
+            <h2 id="artist-singles" className="font-display text-xl font-semibold text-white">
+              Singles &amp; EPs
+            </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {artist.singles.map((item) => (
                 <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -201,8 +274,10 @@ export function DetailView({
         )}
 
         {artist.relatedArtists.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="font-display text-xl font-semibold text-white">Fans Might Also Like</h2>
+          <section aria-labelledby="artist-related" className="space-y-4">
+            <h2 id="artist-related" className="font-display text-xl font-semibold text-white">
+              Fans Might Also Like
+            </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {artist.relatedArtists.map((item) => (
                 <MediaCard key={item.id} item={item} onNavigate={onNavigate} />
@@ -221,19 +296,29 @@ export function DetailView({
 
   return (
     <div className="space-y-8 pb-8">
-      <header className="flex flex-col md:flex-row md:items-end gap-6 pb-6 border-b border-white/[0.08]">
+      <section
+        aria-labelledby="detail-page-title"
+        className="flex flex-col md:flex-row md:items-end gap-6 pb-6 border-b border-white/[0.08]"
+      >
         <Artwork
           src={activeCollection.thumbnail}
-          alt={activeCollection.title}
+          alt={`${activeCollection.title} ${mode} cover`}
           className="w-48 h-48 md:w-56 md:h-56 shadow-2xl"
           rounded="lg"
+          width={224}
+          height={224}
+          sizes="(max-width: 768px) 192px, 224px"
+          priority
         />
 
         <div className="flex-1 min-w-0 space-y-3">
           <div className="text-xs font-medium text-zinc-400">
             {mode === 'album' ? 'Album' : 'Playlist'}
           </div>
-          <h1 className="font-display text-2xl md:text-4xl font-bold text-white tracking-tight [text-wrap:balance]">
+          <h1
+            id="detail-page-title"
+            className="font-display text-2xl md:text-4xl font-bold text-white tracking-tight [text-wrap:balance]"
+          >
             {activeCollection.title}
           </h1>
 
@@ -244,13 +329,18 @@ export function DetailView({
                   <span key={`${a.name}-${idx}`}>
                     {idx > 0 && ', '}
                     {a.id ? (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate({ view: 'artist', id: a.id! })}
+                      <a
+                        href={`/artist/${encodeURIComponent(a.id)}`}
+                        onClick={(e) => {
+                          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                            e.preventDefault();
+                            onNavigate({ view: 'artist', id: a.id! });
+                          }
+                        }}
                         className="font-medium text-white hover:underline"
                       >
                         {a.name}
-                      </button>
+                      </a>
                     ) : (
                       a.name
                     )}
@@ -262,7 +352,7 @@ export function DetailView({
             )}
             {activeCollection.trackCount && (
               <>
-                <span aria-hidden="true" className="text-zinc-600">
+                <span aria-hidden="true" className="text-zinc-400">
                   ·
                 </span>
                 <span className="text-zinc-400">{activeCollection.trackCount}</span>
@@ -281,9 +371,9 @@ export function DetailView({
               <button
                 type="button"
                 onClick={() => onPlayTrack(tracks[0], tracks)}
-                className="h-10 px-5 rounded-lg bg-[#FF2D55] hover:bg-[#E12248] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                className="h-10 px-5 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
-                <Play className="w-4 h-4 fill-white" />
+                <Play aria-hidden="true" className="w-4 h-4 fill-white" />
                 <span>Play All</span>
               </button>
               <button
@@ -294,18 +384,18 @@ export function DetailView({
                 }}
                 className="h-10 px-4 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
-                <Shuffle className="w-4 h-4" />
+                <Shuffle aria-hidden="true" className="w-4 h-4" />
                 <span>Shuffle</span>
               </button>
             </div>
           )}
         </div>
-      </header>
+      </section>
 
       {tracks.length === 0 ? (
         <div className="py-12 text-center text-sm text-zinc-400">No playable tracks in this collection.</div>
       ) : (
-        <div className="space-y-1">
+        <section aria-label="Tracklist" className="space-y-1">
           {tracks.map((track, idx) => (
             <TrackRow
               key={`${track.id}-${idx}`}
@@ -324,7 +414,7 @@ export function DetailView({
               showAlbum={mode !== 'album'}
             />
           ))}
-        </div>
+        </section>
       )}
     </div>
   );

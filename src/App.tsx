@@ -1,15 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { aiStudioApi, ytMusicApi } from './lib/api';
-import {
-  auth,
-  deleteAiGenerationDoc,
-  getFreshIdToken,
-  signInWithGoogle,
-  signOutUser,
-  subscribeAiHistory,
-  subscribeUserUsage,
-} from './lib/firebase';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ytMusicApi, aiStudioApi } from './lib/api';
+import { playbackClock } from './lib/playbackClock';
+import { applyClientSeo, SITE_URL } from './lib/seo';
+import { registerSonoraWebMcpTools } from './lib/webmcp';
+import type { AuthUser } from './lib/firebase';
 import { libraryStorage } from './lib/storage';
 import type {
   AiGenerationMode,
@@ -18,26 +12,69 @@ import type {
   HomeFeedResponse,
   LyricsResponse,
   MoodCategory,
+  SearchFilterType,
   TrackItem,
   UsageStatus,
   UserPlaylist,
   ViewRoute,
 } from './types/music';
-import { CreatePlaylistModal } from './components/CreatePlaylistModal';
-import { NowPlayingView } from './components/NowPlayingView';
 import { PlayerBar } from './components/PlayerBar';
-import { QueuePanel } from './components/QueuePanel';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { YouTubeAudioEngine } from './components/YouTubeAudioEngine';
-import { AiStudioView } from './views/AiStudioView';
-import { ChartsView } from './views/ChartsView';
-import { DetailView } from './views/DetailView';
-import { ExploreView } from './views/ExploreView';
 import { HomeView } from './views/HomeView';
-import { LibraryView } from './views/LibraryView';
-import { MoodsView } from './views/MoodsView';
-import { SearchView } from './views/SearchView';
+
+type FirebaseModule = typeof import('./lib/firebase');
+
+const CreatePlaylistModal = lazy(() =>
+  import('./components/CreatePlaylistModal').then((m) => ({ default: m.CreatePlaylistModal }))
+);
+const NowPlayingView = lazy(() =>
+  import('./components/NowPlayingView').then((m) => ({ default: m.NowPlayingView }))
+);
+const QueuePanel = lazy(() =>
+  import('./components/QueuePanel').then((m) => ({ default: m.QueuePanel }))
+);
+const AiStudioView = lazy(() =>
+  import('./views/AiStudioView').then((m) => ({ default: m.AiStudioView }))
+);
+const ArtistsView = lazy(() =>
+  import('./views/ArtistsView').then((m) => ({ default: m.ArtistsView }))
+);
+const ChartsView = lazy(() =>
+  import('./views/ChartsView').then((m) => ({ default: m.ChartsView }))
+);
+const DetailView = lazy(() =>
+  import('./views/DetailView').then((m) => ({ default: m.DetailView }))
+);
+const ExploreView = lazy(() =>
+  import('./views/ExploreView').then((m) => ({ default: m.ExploreView }))
+);
+const LibraryView = lazy(() =>
+  import('./views/LibraryView').then((m) => ({ default: m.LibraryView }))
+);
+const MoodsView = lazy(() =>
+  import('./views/MoodsView').then((m) => ({ default: m.MoodsView }))
+);
+const SearchView = lazy(() =>
+  import('./views/SearchView').then((m) => ({ default: m.SearchView }))
+);
+const SongView = lazy(() =>
+  import('./views/SongView').then((m) => ({ default: m.SongView }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="space-y-6 animate-pulse py-2" aria-busy="true" aria-label="Loading view">
+      <div className="h-8 w-48 rounded bg-[#141418]" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <div key={idx} className="aspect-[3/4] rounded-xl bg-[#141418]" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function routeFromLocation(pathname: string, search: string): ViewRoute {
   const params = new URLSearchParams(search);
@@ -46,11 +83,36 @@ function routeFromLocation(pathname: string, search: string): ViewRoute {
     return { view: 'search', query, filter: 'all' };
   }
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/song/')) {
+    const id = decodeURIComponent(clean.slice('/song/'.length));
+    if (id) return { view: 'song', id };
+  }
+  if (clean.startsWith('/album/')) {
+    const id = decodeURIComponent(clean.slice('/album/'.length));
+    if (id) return { view: 'album', id };
+  }
+  if (clean.startsWith('/artist/')) {
+    const id = decodeURIComponent(clean.slice('/artist/'.length));
+    if (id) return { view: 'artist', id };
+  }
+  if (clean.startsWith('/playlist/')) {
+    const id = decodeURIComponent(clean.slice('/playlist/'.length));
+    if (id) return { view: 'playlist', id };
+  }
+
   switch (clean) {
     case '/explore':
       return { view: 'explore' };
     case '/charts':
       return { view: 'charts' };
+    case '/songs':
+      return { view: 'songs' };
+    case '/albums':
+      return { view: 'albums' };
+    case '/artists':
+      return { view: 'artists' };
+    case '/playlists':
+      return { view: 'playlists' };
     case '/moods':
       return { view: 'moods' };
     case '/library':
@@ -70,12 +132,28 @@ function pathnameFromRoute(next: ViewRoute): string | null {
       return '/explore';
     case 'charts':
       return '/charts';
+    case 'songs':
+      return '/songs';
+    case 'albums':
+      return '/albums';
+    case 'artists':
+      return '/artists';
+    case 'playlists':
+      return next.selectedMood ? null : '/playlists';
     case 'moods':
       return next.selectedMood ? null : '/moods';
     case 'library':
       return !next.tab && !next.playlistId ? '/library' : null;
     case 'ai-studio':
       return '/ai-studio';
+    case 'song':
+      return `/song/${encodeURIComponent(next.id)}`;
+    case 'album':
+      return `/album/${encodeURIComponent(next.id)}`;
+    case 'artist':
+      return `/artist/${encodeURIComponent(next.id)}`;
+    case 'playlist':
+      return `/playlist/${encodeURIComponent(next.id)}`;
     default:
       return null;
   }
@@ -127,8 +205,9 @@ export default function App() {
   const [homeError, setHomeError] = useState<string | null>(null);
 
   const [exploreData, setExploreData] = useState<ExploreResponse | null>(null);
-  const [exploreLoading, setExploreLoading] = useState(true);
+  const [exploreLoading, setExploreLoading] = useState(false);
   const [exploreError, setExploreError] = useState<string | null>(null);
+  const exploreStartedRef = useRef(false);
 
   const loadHome = useCallback(() => {
     setHomeLoading(true);
@@ -141,6 +220,7 @@ export default function App() {
   }, []);
 
   const loadExplore = useCallback(() => {
+    exploreStartedRef.current = true;
     setExploreLoading(true);
     setExploreError(null);
     ytMusicApi
@@ -152,11 +232,49 @@ export default function App() {
 
   useEffect(() => {
     loadHome();
-    loadExplore();
-  }, [loadHome, loadExplore]);
+  }, [loadHome]);
 
-  // Firebase Auth, Daily AI Limit & Automatic Midnight Reset State
-  const [authUser, setAuthUser] = useState<User | null>(null);
+  useEffect(() => {
+    const needsExploreNow =
+      route.view === 'explore' ||
+      route.view === 'albums' ||
+      route.view === 'charts' ||
+      route.view === 'songs' ||
+      route.view === 'moods' ||
+      route.view === 'playlists';
+
+    if (needsExploreNow && !exploreStartedRef.current) {
+      loadExplore();
+      return;
+    }
+
+    if (!homeLoading && !exploreStartedRef.current) {
+      const timer = window.setTimeout(() => {
+        if (!exploreStartedRef.current) {
+          loadExplore();
+        }
+      }, 1500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [route.view, homeLoading, loadExplore]);
+
+  // Firebase Auth, Daily AI Limit & Automatic Midnight Reset State (loaded lazily on demand/idle)
+  const firebaseModRef = useRef<FirebaseModule | null>(null);
+  const firebasePromiseRef = useRef<Promise<FirebaseModule> | null>(null);
+  const loadFirebase = useCallback((): Promise<FirebaseModule> => {
+    if (firebaseModRef.current) {
+      return Promise.resolve(firebaseModRef.current);
+    }
+    if (!firebasePromiseRef.current) {
+      firebasePromiseRef.current = import('./lib/firebase').then((mod) => {
+        firebaseModRef.current = mod;
+        return mod;
+      });
+    }
+    return firebasePromiseRef.current;
+  }, []);
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -170,60 +288,114 @@ export default function App() {
   const clockOffsetRef = useRef(0);
   const midnightSyncedKeyRef = useRef<string | null>(null);
 
-  const syncServerUsage = useCallback(async (forceTokenRefresh = false) => {
-    const token = await getFreshIdToken(forceTokenRefresh);
-    if (!token) return;
-    setUsageLoading(true);
-    setUsageError(null);
-    try {
-      const fresh = await aiStudioApi.getUsage(token);
-      clockOffsetRef.current = fresh.serverNowMs - Date.now();
-      setUsage(fresh);
-    } catch (err) {
-      setUsageError(err instanceof Error ? err.message : 'Unable to sync daily AI quota.');
-    } finally {
-      setUsageLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      setAuthUser(nextUser);
-      setAuthReady(true);
-      setAuthError(null);
-      midnightSyncedKeyRef.current = null;
-      if (!nextUser) {
-        setUsage(null);
-        setAiHistory([]);
-        setUsageError(null);
-        setCountdownMs(0);
+  const syncServerUsage = useCallback(
+    async (forceTokenRefresh = false) => {
+      const fb = await loadFirebase();
+      const token = await fb.getFreshIdToken(forceTokenRefresh);
+      if (!token) return;
+      setUsageLoading(true);
+      setUsageError(null);
+      try {
+        const fresh = await aiStudioApi.getUsage(token);
+        clockOffsetRef.current = fresh.serverNowMs - Date.now();
+        setUsage(fresh);
+      } catch (err) {
+        setUsageError(err instanceof Error ? err.message : 'Unable to sync daily AI quota.');
+      } finally {
+        setUsageLoading(false);
       }
-    });
-    return () => unsubAuth();
-  }, []);
+    },
+    [loadFirebase]
+  );
+
+  const [firebaseInitTriggered, setFirebaseInitTriggered] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (route.view === 'ai-studio') return true;
+    try {
+      return localStorage.getItem('sonora_auth_hint') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
-    if (!authUser) return;
+    if (route.view === 'ai-studio' && !firebaseInitTriggered) {
+      setFirebaseInitTriggered(true);
+    }
+  }, [route.view, firebaseInitTriggered]);
 
-    void syncServerUsage();
+  useEffect(() => {
+    if (firebaseInitTriggered) return;
+    const timer = window.setTimeout(() => {
+      setFirebaseInitTriggered(true);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [firebaseInitTriggered]);
 
-    const unsubUsage = subscribeUserUsage(authUser.uid, (snapUsage) => {
-      if (!snapUsage) return;
-      setUsage((prev) => {
-        if (!prev) return snapUsage;
-        const keepAutoResetBanner =
-          snapUsage.usedCredits === 0 &&
-          (snapUsage.wasAutoReset ||
-            (prev.wasAutoReset && prev.periodKey === snapUsage.periodKey));
-        return {
-          ...snapUsage,
-          wasAutoReset: keepAutoResetBanner,
-        };
+  useEffect(() => {
+    if (!firebaseInitTriggered) return;
+    let active = true;
+    let unsubAuth: (() => void) | undefined;
+
+    loadFirebase().then((fb) => {
+      if (!active) return;
+      unsubAuth = fb.subscribeAuthState((nextUser) => {
+        setAuthUser(nextUser);
+        setAuthReady(true);
+        setAuthError(null);
+        midnightSyncedKeyRef.current = null;
+        try {
+          if (nextUser) {
+            localStorage.setItem('sonora_auth_hint', '1');
+          } else {
+            localStorage.removeItem('sonora_auth_hint');
+          }
+        } catch {
+          // Ignore storage errors
+        }
+        if (!nextUser) {
+          setUsage(null);
+          setAiHistory([]);
+          setUsageError(null);
+          setCountdownMs(0);
+        }
       });
     });
 
-    const unsubHistory = subscribeAiHistory(authUser.uid, (records) => {
-      setAiHistory(records);
+    return () => {
+      active = false;
+      unsubAuth?.();
+    };
+  }, [firebaseInitTriggered, loadFirebase]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    let active = true;
+    let unsubUsage: (() => void) | undefined;
+    let unsubHistory: (() => void) | undefined;
+
+    void syncServerUsage();
+
+    loadFirebase().then((fb) => {
+      if (!active) return;
+      unsubUsage = fb.subscribeUserUsage(authUser.uid, (snapUsage) => {
+        if (!snapUsage) return;
+        setUsage((prev) => {
+          if (!prev) return snapUsage;
+          const keepAutoResetBanner =
+            snapUsage.usedCredits === 0 &&
+            (snapUsage.wasAutoReset ||
+              (prev.wasAutoReset && prev.periodKey === snapUsage.periodKey));
+          return {
+            ...snapUsage,
+            wasAutoReset: keepAutoResetBanner,
+          };
+        });
+      });
+
+      unsubHistory = fb.subscribeAiHistory(authUser.uid, (records) => {
+        setAiHistory(records);
+      });
     });
 
     const handleVisibility = () => {
@@ -234,11 +406,12 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      unsubUsage();
-      unsubHistory();
+      active = false;
+      unsubUsage?.();
+      unsubHistory?.();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [authUser, syncServerUsage]);
+  }, [authUser, syncServerUsage, loadFirebase]);
 
   // Live 1-second countdown + automatic midnight DB sync without refresh or logout
   useEffect(() => {
@@ -264,29 +437,33 @@ export default function App() {
   }, [authUser, usage, syncServerUsage]);
 
   const handleSignIn = useCallback(async () => {
+    setFirebaseInitTriggered(true);
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signInWithGoogle();
+      const fb = await loadFirebase();
+      await fb.signInWithGoogle();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setAuthBusy(false);
     }
-  }, []);
+  }, [loadFirebase]);
 
   const handleSignOut = useCallback(async () => {
     setAuthBusy(true);
     try {
-      await signOutUser();
+      const fb = await loadFirebase();
+      await fb.signOutUser();
     } finally {
       setAuthBusy(false);
     }
-  }, []);
+  }, [loadFirebase]);
 
   const handleGenerateAi = useCallback(
     async (mode: AiGenerationMode, prompt: string): Promise<AiGenerationRecord | null> => {
-      const token = await getFreshIdToken();
+      const fb = await loadFirebase();
+      const token = await fb.getFreshIdToken();
       if (!token) {
         throw new Error('Please sign in with Google to generate.');
       }
@@ -308,12 +485,16 @@ export default function App() {
         throw err;
       }
     },
-    []
+    [loadFirebase]
   );
 
-  const handleDeleteAiHistory = useCallback(async (id: string) => {
-    await deleteAiGenerationDoc(id);
-  }, []);
+  const handleDeleteAiHistory = useCallback(
+    async (id: string) => {
+      const fb = await loadFirebase();
+      await fb.deleteAiGenerationDoc(id);
+    },
+    [loadFirebase]
+  );
 
   // Persistent User Library State
   const [likedTracks, setLikedTracks] = useState<TrackItem[]>(() => libraryStorage.getLikedTracks());
@@ -402,8 +583,6 @@ export default function App() {
   const [queueIndex, setQueueIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(initialPrefs.volume);
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(initialPrefs.shuffle);
@@ -533,8 +712,7 @@ export default function App() {
       }
 
       recordRecent(track);
-      setCurrentTime(0);
-      setDuration(track.durationSeconds || 0);
+      playbackClock.reset(track.durationSeconds || 0);
       setIsPlaying(true);
 
       if (list && list.length > 0) {
@@ -568,6 +746,17 @@ export default function App() {
     },
     [currentTrack?.id, recordRecent]
   );
+  const playTrackRef = useRef(playTrack);
+  playTrackRef.current = playTrack;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  useEffect(() => {
+    return registerSonoraWebMcpTools({
+      onNavigate: (nextRoute) => navigateRef.current(nextRoute),
+      onPlayTrack: (track, list) => playTrackRef.current(track, list),
+    });
+  }, []);
 
   const handleAddToQueue = useCallback((track: TrackItem) => {
     setQueue((prev) => {
@@ -616,7 +805,7 @@ export default function App() {
   const handlePrev = useCallback(() => {
     setPlaybackError(null);
     if (queue.length === 0) return;
-    if (currentTime > 4) {
+    if (playbackClock.get().currentTime > 4) {
       setSeekRequest({ seconds: 0, nonce: Date.now() });
       return;
     }
@@ -628,7 +817,97 @@ export default function App() {
     } else {
       setSeekRequest({ seconds: 0, nonce: Date.now() });
     }
-  }, [queue, queueIndex, currentTime, recordRecent]);
+  }, [queue, queueIndex, recordRecent]);
+
+  const handleOpenCreatePlaylist = useCallback(() => {
+    setPlaylistModalTrack(null);
+    setPlaylistModalOpen(true);
+  }, []);
+
+  const handleCreatePlaylistWithTrack = useCallback((track: TrackItem) => {
+    setPlaylistModalTrack(track);
+    setPlaylistModalOpen(true);
+  }, []);
+
+  const handlePlaySingleTrack = useCallback(
+    (track: TrackItem) => {
+      playTrack(track);
+    },
+    [playTrack]
+  );
+
+  const handleSelectMood = useCallback(
+    (mood?: MoodCategory) => {
+      navigate({ view: 'moods', selectedMood: mood });
+    },
+    [navigate]
+  );
+
+  const handleSelectLibraryTab = useCallback(
+    (tab: 'liked' | 'playlists' | 'recent', playlistId?: string) => {
+      navigate({ view: 'library', tab, playlistId });
+    },
+    [navigate]
+  );
+
+  const handleSearchFilterChange = useCallback(
+    (filter: SearchFilterType) => {
+      if (route.view === 'search') {
+        navigate({ view: 'search', query: route.query, filter });
+      }
+    },
+    [navigate, route]
+  );
+
+  const handleSearchSubmit = useCallback(
+    (query: string) => {
+      navigate({ view: 'search', query, filter: 'all' });
+    },
+    [navigate]
+  );
+
+  const handleToggleQueueDrawer = useCallback(() => {
+    if (queuePanelOpen && activePanelTab === 'queue') {
+      setQueuePanelOpen(false);
+    } else {
+      setActivePanelTab('queue');
+      setQueuePanelOpen(true);
+    }
+  }, [queuePanelOpen, activePanelTab]);
+
+  const handleTogglePlay = useCallback(() => setIsPlaying((p) => !p), []);
+  const handleSeek = useCallback((sec: number) => {
+    playbackClock.set(sec, playbackClock.get().duration);
+    setSeekRequest({ seconds: sec, nonce: Date.now() });
+  }, []);
+  const handleVolumeChange = useCallback(
+    (v: number) => {
+      setVolume(v);
+      if (v > 0 && muted) setMuted(false);
+    },
+    [muted]
+  );
+  const handleToggleMute = useCallback(() => setMuted((m) => !m), []);
+  const handleToggleShuffle = useCallback(() => setShuffle((s) => !s), []);
+  const handleCycleRepeat = useCallback(
+    () => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')),
+    []
+  );
+  const handleToggleVideo = useCallback(() => setShowVideo((v) => !v), []);
+  const handleOpenPanelTab = useCallback(
+    (tab: 'queue' | 'lyrics') => {
+      if (queuePanelOpen && activePanelTab === tab) {
+        setQueuePanelOpen(false);
+      } else {
+        setActivePanelTab(tab);
+        setQueuePanelOpen(true);
+      }
+    },
+    [queuePanelOpen, activePanelTab]
+  );
+  const handleOpenNowPlaying = useCallback(() => {
+    if (currentTrack) setNowPlayingOpen(true);
+  }, [currentTrack]);
 
   const fallbackTriedRef = useRef<Set<string>>(new Set());
 
@@ -697,12 +976,22 @@ export default function App() {
         return 'Explore';
       case 'charts':
         return 'Trending Charts';
+      case 'songs':
+        return 'Songs';
+      case 'albums':
+        return 'Albums';
+      case 'artists':
+        return 'Artists';
+      case 'playlists':
+        return route.selectedMood ? route.selectedMood.title : 'Playlists';
       case 'moods':
         return route.selectedMood ? route.selectedMood.title : 'Moods & Genres';
       case 'library':
         return 'Library';
       case 'search':
         return `Search: ${route.query}`;
+      case 'song':
+        return 'Song';
       case 'album':
         return 'Album';
       case 'playlist':
@@ -717,50 +1006,112 @@ export default function App() {
   const mainScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
-    const nextTitle =
-      route.view === 'home'
-        ? 'ZYVCRAMusic – Official Website'
-        : `${pageTitle} – ZYVCRAMusic`;
-    const nextDescMap: Record<ViewRoute['view'], string> = {
-      home: 'ZYVCRAMusic – Official Website. Stream live music, trending global charts, curated moods, full albums, artist discographies, synced lyrics, and AI music studio tools online.',
-      explore: 'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
-      charts: 'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
-      moods: 'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
-      'ai-studio': 'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
-      library: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
-      search: `Search music, albums, artists, and playlists on ZYVCRAMusic.`,
-      album: 'Listen to full albums and tracklists on ZYVCRAMusic.',
-      playlist: 'Stream curated playlists on ZYVCRAMusic.',
-      artist: 'Explore artist discographies, top songs, and albums on ZYVCRAMusic.',
+    if (route.view === 'song' || route.view === 'album' || route.view === 'artist' || route.view === 'playlist') {
+      return;
+    }
+
+    const seoByView: Record<
+      Exclude<ViewRoute['view'], 'song' | 'album' | 'artist' | 'playlist'>,
+      { title: string; description: string; ogDescription?: string; robots?: string; schema?: Record<string, unknown> | null }
+    > = {
+      home: {
+        title: 'Sonora - Discover and Listen to Music',
+        description:
+          'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+        ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
+        schema: null,
+      },
+      songs: {
+        title: 'Songs - Listen to Top Tracks | Sonora',
+        description:
+          'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Songs on Sonora',
+          url: `${SITE_URL}/songs`,
+        },
+      },
+      albums: {
+        title: 'Albums - Discover New Music Releases | Sonora',
+        description:
+          'Browse new album releases, singles, and complete tracklists on Sonora.',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Albums on Sonora',
+          url: `${SITE_URL}/albums`,
+        },
+      },
+      artists: {
+        title: 'Artists - Explore Top Musicians | Sonora',
+        description:
+          'Discover popular artists, top songs, albums, and discographies on Sonora.',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Artists on Sonora',
+          url: `${SITE_URL}/artists`,
+        },
+      },
+      playlists: {
+        title: 'Playlists - Curated Moods & Mixes | Sonora',
+        description:
+          'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Playlists on Sonora',
+          url: `${SITE_URL}/playlists`,
+        },
+      },
+      explore: {
+        title: 'Explore Music, Albums & Genres | Sonora',
+        description:
+          'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+        schema: null,
+      },
+      charts: {
+        title: 'Trending Music Charts & Top Songs | Sonora',
+        description:
+          'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+        schema: null,
+      },
+      moods: {
+        title: 'Moods, Genres & Curated Radio Mixes | Sonora',
+        description:
+          'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+        schema: null,
+      },
+      'ai-studio': {
+        title: 'AI Music Studio & Lyrics Generator | Sonora',
+        description:
+          'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
+        schema: null,
+      },
+      library: {
+        title: 'Your Music Library | Sonora',
+        description: 'Access your liked songs, listening history, and custom playlists on Sonora.',
+        robots: 'noindex, follow',
+        schema: null,
+      },
+      search: {
+        title: `${pageTitle} | Sonora`,
+        description: 'Search songs, albums, artists, and playlists on Sonora.',
+        robots: 'noindex, follow',
+        schema: null,
+      },
     };
-    const nextDesc = nextDescMap[route.view] || nextDescMap.home;
-    document.title = nextTitle;
 
-    const descEl = document.querySelector('meta[name="description"]');
-    if (descEl) descEl.setAttribute('content', nextDesc);
-    const ogTitleEl = document.querySelector('meta[property="og:title"]');
-    if (ogTitleEl) ogTitleEl.setAttribute('content', nextTitle);
-    const ogDescEl = document.querySelector('meta[property="og:description"]');
-    if (ogDescEl) ogDescEl.setAttribute('content', nextDesc);
-
-    const canonicalPath = pathnameFromRoute(route);
-    if (canonicalPath) {
-      const canonicalUrl = `https://sonora-8547.ai.studio${canonicalPath}`;
-      const canonicalEl = document.querySelector('link[rel="canonical"]');
-      if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
-      const ogUrlEl = document.querySelector('meta[property="og:url"]');
-      if (ogUrlEl) ogUrlEl.setAttribute('href', canonicalUrl);
-    }
-
-    const robotsEl = document.querySelector('meta[name="robots"]');
-    if (robotsEl) {
-      robotsEl.setAttribute(
-        'content',
-        route.view === 'library' || route.view === 'search'
-          ? 'noindex, follow'
-          : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
-      );
-    }
+    const cfg = seoByView[route.view];
+    applyClientSeo({
+      title: cfg.title,
+      description: cfg.description,
+      ogDescription: cfg.ogDescription,
+      canonicalPath: pathnameFromRoute(route) || undefined,
+      robots: cfg.robots || 'index, follow',
+      schema: cfg.schema ?? null,
+    });
   }, [route, pageTitle]);
 
   return (
@@ -774,10 +1125,7 @@ export default function App() {
           recentCount={recentTracks.length}
           usage={usage}
           userDisplayName={authUser?.displayName || null}
-          onOpenCreatePlaylist={() => {
-            setPlaylistModalTrack(null);
-            setPlaylistModalOpen(true);
-          }}
+          onOpenCreatePlaylist={handleOpenCreatePlaylist}
           mobileOpen={mobileNavOpen}
           onCloseMobile={() => setMobileNavOpen(false)}
         />
@@ -788,22 +1136,18 @@ export default function App() {
             canGoBack={historyIndex > 0}
             onGoBack={goBack}
             searchQuery={route.view === 'search' ? route.query : ''}
-            onSearchSubmit={(query) => navigate({ view: 'search', query, filter: 'all' })}
+            onSearchSubmit={handleSearchSubmit}
+            mobileNavOpen={mobileNavOpen}
             onOpenMobileNav={() => setMobileNavOpen(true)}
             queueOpen={queuePanelOpen}
-            onToggleQueue={() => {
-              if (queuePanelOpen && activePanelTab === 'queue') {
-                setQueuePanelOpen(false);
-              } else {
-                setActivePanelTab('queue');
-                setQueuePanelOpen(true);
-              }
-            }}
+            onToggleQueue={handleToggleQueueDrawer}
             queueCount={Math.max(0, queue.length - Math.max(0, queueIndex + 1))}
           />
 
           <div className="flex-1 min-h-0 flex">
             <main
+              id="main-content"
+              tabIndex={-1}
               ref={mainScrollRef}
               className="flex-1 min-w-0 overflow-y-auto px-4 md:px-8 pt-6"
             >
@@ -822,189 +1166,188 @@ export default function App() {
                     onToggleLike={toggleLike}
                     onAddToQueue={handleAddToQueue}
                     onAddToPlaylist={handleAddToPlaylist}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
+                    onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
                     onNavigate={navigate}
                   />
                 )}
 
-                {route.view === 'explore' && (
-                  <ExploreView
-                    data={exploreData}
-                    loading={exploreLoading}
-                    error={exploreError}
-                    onRetry={loadExplore}
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    likedIds={likedIds}
-                    userPlaylists={userPlaylists}
-                    onPlayTrack={playTrack}
-                    onToggleLike={toggleLike}
-                    onAddToQueue={handleAddToQueue}
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onNavigate={navigate}
-                    onSelectMood={(mood) => navigate({ view: 'moods', selectedMood: mood })}
-                  />
-                )}
+                {route.view !== 'home' && (
+                  <Suspense fallback={<ViewFallback />}>
+                    {(route.view === 'explore' || route.view === 'albums') && (
+                      <ExploreView
+                        data={exploreData}
+                        loading={exploreLoading}
+                        error={exploreError}
+                        onRetry={loadExplore}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        userPlaylists={userPlaylists}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                        onSelectMood={handleSelectMood}
+                      />
+                    )}
 
-                {route.view === 'charts' && (
-                  <ChartsView
-                    data={exploreData}
-                    loading={exploreLoading}
-                    error={exploreError}
-                    onRetry={loadExplore}
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    likedIds={likedIds}
-                    userPlaylists={userPlaylists}
-                    onPlayTrack={playTrack}
-                    onToggleLike={toggleLike}
-                    onAddToQueue={handleAddToQueue}
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onNavigate={navigate}
-                  />
-                )}
+                    {(route.view === 'charts' || route.view === 'songs') && (
+                      <ChartsView
+                        data={exploreData}
+                        loading={exploreLoading}
+                        error={exploreError}
+                        onRetry={loadExplore}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        userPlaylists={userPlaylists}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                      />
+                    )}
 
-                {route.view === 'moods' && (
-                  <MoodsView
-                    moods={exploreData?.moods || []}
-                    selectedMood={route.selectedMood}
-                    onSelectMood={(mood?: MoodCategory) =>
-                      navigate({ view: 'moods', selectedMood: mood })
-                    }
-                    onNavigate={navigate}
-                    onPlayTrack={(track) => playTrack(track)}
-                  />
-                )}
+                    {route.view === 'artists' && <ArtistsView onNavigate={navigate} />}
 
-                {route.view === 'search' && (
-                  <SearchView
-                    query={route.query}
-                    filter={route.filter}
-                    onFilterChange={(filter) =>
-                      navigate({ view: 'search', query: route.query, filter })
-                    }
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    likedIds={likedIds}
-                    userPlaylists={userPlaylists}
-                    onPlayTrack={playTrack}
-                    onToggleLike={toggleLike}
-                    onAddToQueue={handleAddToQueue}
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onNavigate={navigate}
-                  />
-                )}
+                    {(route.view === 'moods' || route.view === 'playlists') && (
+                      <MoodsView
+                        moods={exploreData?.moods || []}
+                        selectedMood={route.selectedMood}
+                        onSelectMood={handleSelectMood}
+                        onNavigate={navigate}
+                        onPlayTrack={handlePlaySingleTrack}
+                      />
+                    )}
 
-                {(route.view === 'album' || route.view === 'playlist' || route.view === 'artist') && (
-                  <DetailView
-                    mode={route.view}
-                    id={route.id}
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    likedIds={likedIds}
-                    userPlaylists={userPlaylists}
-                    onPlayTrack={playTrack}
-                    onToggleLike={toggleLike}
-                    onAddToQueue={handleAddToQueue}
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onNavigate={navigate}
-                  />
-                )}
+                    {route.view === 'song' && (
+                      <SongView
+                        id={route.id}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        userPlaylists={userPlaylists}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                      />
+                    )}
 
-                {route.view === 'library' && (
-                  <LibraryView
-                    tab={route.tab || 'liked'}
-                    selectedPlaylistId={route.playlistId}
-                    likedTracks={likedTracks}
-                    recentTracks={recentTracks}
-                    userPlaylists={userPlaylists}
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    likedIds={likedIds}
-                    onSelectTab={(tab, playlistId) =>
-                      navigate({ view: 'library', tab, playlistId })
-                    }
-                    onPlayTrack={playTrack}
-                    onToggleLike={toggleLike}
-                    onAddToQueue={handleAddToQueue}
-                    onAddToPlaylist={handleAddToPlaylist}
-                    onRemoveFromPlaylist={handleRemoveFromPlaylist}
-                    onDeletePlaylist={handleDeletePlaylist}
-                    onOpenCreatePlaylist={() => {
-                      setPlaylistModalTrack(null);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onCreatePlaylistWithTrack={(track) => {
-                      setPlaylistModalTrack(track);
-                      setPlaylistModalOpen(true);
-                    }}
-                    onNavigate={navigate}
-                  />
-                )}
+                    {route.view === 'search' && (
+                      <SearchView
+                        query={route.query}
+                        filter={route.filter}
+                        onFilterChange={handleSearchFilterChange}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        userPlaylists={userPlaylists}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                      />
+                    )}
 
-                {route.view === 'ai-studio' && (
-                  <AiStudioView
-                    user={authUser}
-                    authReady={authReady}
-                    authBusy={authBusy}
-                    authError={authError}
-                    onSignIn={handleSignIn}
-                    onSignOut={handleSignOut}
-                    usage={usage}
-                    usageLoading={usageLoading}
-                    usageError={usageError}
-                    countdownMs={countdownMs}
-                    history={aiHistory}
-                    onGenerate={handleGenerateAi}
-                    onDeleteHistory={handleDeleteAiHistory}
-                    onNavigate={navigate}
-                  />
+                    {(route.view === 'album' || route.view === 'playlist' || route.view === 'artist') && (
+                      <DetailView
+                        mode={route.view}
+                        id={route.id}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        userPlaylists={userPlaylists}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                      />
+                    )}
+
+                    {route.view === 'library' && (
+                      <LibraryView
+                        tab={route.tab || 'liked'}
+                        selectedPlaylistId={route.playlistId}
+                        likedTracks={likedTracks}
+                        recentTracks={recentTracks}
+                        userPlaylists={userPlaylists}
+                        currentTrack={currentTrack}
+                        isPlaying={isPlaying}
+                        likedIds={likedIds}
+                        onSelectTab={handleSelectLibraryTab}
+                        onPlayTrack={playTrack}
+                        onToggleLike={toggleLike}
+                        onAddToQueue={handleAddToQueue}
+                        onAddToPlaylist={handleAddToPlaylist}
+                        onRemoveFromPlaylist={handleRemoveFromPlaylist}
+                        onDeletePlaylist={handleDeletePlaylist}
+                        onOpenCreatePlaylist={handleOpenCreatePlaylist}
+                        onCreatePlaylistWithTrack={handleCreatePlaylistWithTrack}
+                        onNavigate={navigate}
+                      />
+                    )}
+
+                    {route.view === 'ai-studio' && (
+                      <AiStudioView
+                        user={authUser}
+                        authReady={authReady}
+                        authBusy={authBusy}
+                        authError={authError}
+                        onSignIn={handleSignIn}
+                        onSignOut={handleSignOut}
+                        usage={usage}
+                        usageLoading={usageLoading}
+                        usageError={usageError}
+                        countdownMs={countdownMs}
+                        history={aiHistory}
+                        onGenerate={handleGenerateAi}
+                        onDeleteHistory={handleDeleteAiHistory}
+                        onNavigate={navigate}
+                      />
+                    )}
+                  </Suspense>
                 )}
               </div>
             </main>
 
-            <QueuePanel
-              open={queuePanelOpen}
-              activeTab={activePanelTab}
-              onTabChange={setActivePanelTab}
-              onClose={() => setQueuePanelOpen(false)}
-              currentTrack={currentTrack}
-              queue={queue}
-              queueIndex={queueIndex}
-              onPlayFromQueue={(idx) => {
-                setQueueIndex(idx);
-                recordRecent(queue[idx]);
-                setIsPlaying(true);
-              }}
-              onRemoveFromQueue={(idx) => {
-                setQueue((prev) => prev.filter((_, i) => i !== idx));
-                if (idx < queueIndex) setQueueIndex((i) => i - 1);
-              }}
-              onClearUpcoming={() => {
-                setQueue((prev) => (queueIndex >= 0 ? prev.slice(0, queueIndex + 1) : []));
-              }}
-              lyricsData={lyricsData}
-              lyricsLoading={lyricsLoading}
-            />
+            {queuePanelOpen && (
+              <Suspense fallback={null}>
+                <QueuePanel
+                  open={queuePanelOpen}
+                  activeTab={activePanelTab}
+                  onTabChange={setActivePanelTab}
+                  onClose={() => setQueuePanelOpen(false)}
+                  currentTrack={currentTrack}
+                  queue={queue}
+                  queueIndex={queueIndex}
+                  onPlayFromQueue={(idx) => {
+                    setQueueIndex(idx);
+                    recordRecent(queue[idx]);
+                    setIsPlaying(true);
+                  }}
+                  onRemoveFromQueue={(idx) => {
+                    setQueue((prev) => prev.filter((_, i) => i !== idx));
+                    if (idx < queueIndex) setQueueIndex((i) => i - 1);
+                  }}
+                  onClearUpcoming={() => {
+                    setQueue((prev) => (queueIndex >= 0 ? prev.slice(0, queueIndex + 1) : []));
+                  }}
+                  lyricsData={lyricsData}
+                  lyricsLoading={lyricsLoading}
+                />
+              </Suspense>
+            )}
           </div>
         </div>
       </div>
@@ -1018,8 +1361,7 @@ export default function App() {
         showVideoFrame={showVideo}
         onCloseVideoFrame={() => setShowVideo(false)}
         onProgress={(cur, dur) => {
-          setCurrentTime(cur);
-          if (dur > 0) setDuration(dur);
+          playbackClock.set(cur, dur);
         }}
         onPlaybackStateChange={(playing, buffering) => {
           setIsPlaying(playing);
@@ -1041,8 +1383,6 @@ export default function App() {
         track={currentTrack}
         isPlaying={isPlaying}
         isBuffering={isBuffering}
-        currentTime={currentTime}
-        duration={duration}
         volume={volume}
         muted={muted}
         shuffle={shuffle}
@@ -1057,94 +1397,75 @@ export default function App() {
         onSetSleepTimer={handleSetSleepTimer}
         onToggleSleepEndOfTrack={handleToggleSleepEndOfTrack}
         onCancelSleepTimer={handleCancelSleepTimer}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onTogglePlay={handleTogglePlay}
         onPrev={handlePrev}
         onNext={handleNext}
-        onSeek={(sec) => {
-          setCurrentTime(sec);
-          setSeekRequest({ seconds: sec, nonce: Date.now() });
-        }}
-        onVolumeChange={(v) => {
-          setVolume(v);
-          if (v > 0 && muted) setMuted(false);
-        }}
-        onToggleMute={() => setMuted((m) => !m)}
-        onToggleShuffle={() => setShuffle((s) => !s)}
-        onCycleRepeat={() =>
-          setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))
-        }
+        onSeek={handleSeek}
+        onVolumeChange={handleVolumeChange}
+        onToggleMute={handleToggleMute}
+        onToggleShuffle={handleToggleShuffle}
+        onCycleRepeat={handleCycleRepeat}
         onToggleLike={toggleLike}
-        onToggleVideo={() => setShowVideo((v) => !v)}
-        onOpenPanelTab={(tab) => {
-          if (queuePanelOpen && activePanelTab === tab) {
-            setQueuePanelOpen(false);
-          } else {
-            setActivePanelTab(tab);
-            setQueuePanelOpen(true);
-          }
-        }}
-        onOpenNowPlaying={() => {
-          if (currentTrack) setNowPlayingOpen(true);
-        }}
+        onToggleVideo={handleToggleVideo}
+        onOpenPanelTab={handleOpenPanelTab}
+        onOpenNowPlaying={handleOpenNowPlaying}
         onNavigate={navigate}
       />
 
-      <NowPlayingView
-        open={nowPlayingOpen}
-        track={currentTrack}
-        isPlaying={isPlaying}
-        isBuffering={isBuffering}
-        currentTime={currentTime}
-        duration={duration}
-        volume={volume}
-        muted={muted}
-        shuffle={shuffle}
-        repeat={repeat}
-        isLiked={currentTrack ? likedIds.has(currentTrack.id) : false}
-        showVideo={showVideo}
-        sleepRemainingSec={sleepRemainingSec}
-        sleepEndOfTrack={sleepEndOfTrack}
-        queue={queue}
-        queueIndex={queueIndex}
-        lyricsData={lyricsData}
-        lyricsLoading={lyricsLoading}
-        onClose={() => setNowPlayingOpen(false)}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        onSeek={(sec) => {
-          setCurrentTime(sec);
-          setSeekRequest({ seconds: sec, nonce: Date.now() });
-        }}
-        onVolumeChange={(v) => {
-          setVolume(v);
-          if (v > 0 && muted) setMuted(false);
-        }}
-        onToggleMute={() => setMuted((m) => !m)}
-        onToggleShuffle={() => setShuffle((s) => !s)}
-        onCycleRepeat={() =>
-          setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off'))
-        }
-        onToggleLike={toggleLike}
-        onToggleVideo={() => setShowVideo((v) => !v)}
-        onSetSleepTimer={handleSetSleepTimer}
-        onToggleSleepEndOfTrack={handleToggleSleepEndOfTrack}
-        onCancelSleepTimer={handleCancelSleepTimer}
-        onPlayFromQueue={(idx) => {
-          setQueueIndex(idx);
-          recordRecent(queue[idx]);
-          setIsPlaying(true);
-        }}
-        onRequestLyrics={fetchLyricsForCurrent}
-        onNavigate={navigate}
-      />
+      {nowPlayingOpen && (
+        <Suspense fallback={null}>
+          <NowPlayingView
+            open={nowPlayingOpen}
+            track={currentTrack}
+            isPlaying={isPlaying}
+            isBuffering={isBuffering}
+            volume={volume}
+            muted={muted}
+            shuffle={shuffle}
+            repeat={repeat}
+            isLiked={currentTrack ? likedIds.has(currentTrack.id) : false}
+            showVideo={showVideo}
+            sleepRemainingSec={sleepRemainingSec}
+            sleepEndOfTrack={sleepEndOfTrack}
+            queue={queue}
+            queueIndex={queueIndex}
+            lyricsData={lyricsData}
+            lyricsLoading={lyricsLoading}
+            onClose={() => setNowPlayingOpen(false)}
+            onTogglePlay={handleTogglePlay}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onSeek={handleSeek}
+            onVolumeChange={handleVolumeChange}
+            onToggleMute={handleToggleMute}
+            onToggleShuffle={handleToggleShuffle}
+            onCycleRepeat={handleCycleRepeat}
+            onToggleLike={toggleLike}
+            onToggleVideo={handleToggleVideo}
+            onSetSleepTimer={handleSetSleepTimer}
+            onToggleSleepEndOfTrack={handleToggleSleepEndOfTrack}
+            onCancelSleepTimer={handleCancelSleepTimer}
+            onPlayFromQueue={(idx) => {
+              setQueueIndex(idx);
+              recordRecent(queue[idx]);
+              setIsPlaying(true);
+            }}
+            onRequestLyrics={fetchLyricsForCurrent}
+            onNavigate={navigate}
+          />
+        </Suspense>
+      )}
 
-      <CreatePlaylistModal
-        open={playlistModalOpen}
-        initialTrack={playlistModalTrack}
-        onClose={() => setPlaylistModalOpen(false)}
-        onCreate={handleCreatePlaylist}
-      />
+      {playlistModalOpen && (
+        <Suspense fallback={null}>
+          <CreatePlaylistModal
+            open={playlistModalOpen}
+            initialTrack={playlistModalTrack}
+            onClose={() => setPlaylistModalOpen(false)}
+            onCreate={handleCreatePlaylist}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

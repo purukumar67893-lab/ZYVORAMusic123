@@ -13,6 +13,7 @@ import type {
   SearchFilterType,
   SearchMoreResponse,
   SearchResponse,
+  SongDetailResponse,
   TrackItem,
   UsageStatus,
 } from '../types/music';
@@ -53,6 +54,7 @@ export const ytMusicApi = {
     fetchJson<{ tracks: TrackItem[] }>(
       `/api/ytmusic/fallback?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}&excludeId=${encodeURIComponent(excludeId)}`
     ),
+  getSong: (id: string) => fetchJson<SongDetailResponse>(`/api/ytmusic/song/${encodeURIComponent(id)}`),
   getAlbum: (id: string) => fetchJson<AlbumDetailResponse>(`/api/ytmusic/album/${encodeURIComponent(id)}`),
   getPlaylist: (id: string) => fetchJson<PlaylistDetailResponse>(`/api/ytmusic/playlist/${encodeURIComponent(id)}`),
   getArtist: (id: string) => fetchJson<ArtistDetailResponse>(`/api/ytmusic/artist/${encodeURIComponent(id)}`),

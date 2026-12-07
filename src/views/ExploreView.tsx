@@ -54,14 +54,14 @@ export function ExploreView({
   if (error && !data) {
     return (
       <div className="py-20 text-center space-y-4">
-        <p className="text-base font-medium text-zinc-200">Unable to load Explore</p>
+        <h1 className="font-display text-xl font-semibold text-zinc-200">Unable to load Explore</h1>
         <p className="text-sm text-zinc-400">{error}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF2D55] text-white text-sm font-medium"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-medium"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw aria-hidden="true" className="w-4 h-4" />
           <span>Retry</span>
         </button>
       </div>
@@ -77,21 +77,24 @@ export function ExploreView({
       <div>
         <h1 className="font-display text-2xl md:text-3xl font-bold text-white">Explore</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          New albums, singles, moods, and trending tracks from ZYVCRAMusic.
+          New albums, singles, moods, and trending tracks from Sonora.
         </p>
       </div>
 
       {/* New Releases */}
       {newReleases.length > 0 && (
-        <section className="space-y-4">
-          <h2 className="font-display text-xl font-semibold text-white">New Albums & Singles</h2>
+        <section aria-labelledby="explore-new-releases" className="space-y-4">
+          <h2 id="explore-new-releases" className="font-display text-xl font-semibold text-white">
+            New Albums &amp; Singles
+          </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {newReleases.slice(0, 15).map((item) => (
+            {newReleases.slice(0, 15).map((item, idx) => (
               <MediaCard
                 key={item.id}
                 item={item}
                 onNavigate={onNavigate}
                 onPlayTrack={(t) => onPlayTrack(t)}
+                priority={idx < 4}
               />
             ))}
           </div>
@@ -100,16 +103,18 @@ export function ExploreView({
 
       {/* Moods & Genres Quick Directory */}
       {moods.length > 0 && (
-        <section className="space-y-4">
+        <section aria-labelledby="explore-moods-genres" className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold text-white">Moods & Genres</h2>
+            <h2 id="explore-moods-genres" className="font-display text-xl font-semibold text-white">
+              Moods &amp; Genres
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate({ view: 'moods' })}
               className="text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1"
             >
               <span>Browse all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
@@ -129,16 +134,18 @@ export function ExploreView({
 
       {/* Trending Songs */}
       {trending.length > 0 && (
-        <section className="space-y-4">
+        <section aria-labelledby="explore-trending" className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold text-white">Trending Tracks</h2>
+            <h2 id="explore-trending" className="font-display text-xl font-semibold text-white">
+              Trending Tracks
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate({ view: 'charts' })}
               className="text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1"
             >
               <span>Full charts</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           </div>
 

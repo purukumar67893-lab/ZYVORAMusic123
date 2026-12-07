@@ -132,14 +132,14 @@ export function HomeView({
   if (error && !data) {
     return (
       <div className="py-20 text-center space-y-4">
-        <p className="text-base font-medium text-zinc-200">Unable to reach ZYVCRAMusic</p>
+        <h1 className="font-display text-xl font-semibold text-zinc-200">Unable to reach Sonora</h1>
         <p className="text-sm text-zinc-400">{error}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF2D55] text-white text-sm font-medium hover:bg-[#E12248]"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D81B43] text-white text-sm font-medium hover:bg-[#BE123C]"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw aria-hidden="true" className="w-4 h-4" />
           <span>Retry Connection</span>
         </button>
       </div>
@@ -150,14 +150,21 @@ export function HomeView({
 
   return (
     <div className="space-y-8 pb-8">
+      <h1 className="sr-only">Sonora - Discover and Listen to Music</h1>
+
       {/* Interactive Genre & Phonk Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div
+        role="region"
+        aria-label="Filter music by genre"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+      >
         {GENRE_TABS.map((tab) => {
           const active = selectedGenre === tab.slug;
           return (
             <button
               key={tab.slug}
               type="button"
+              aria-pressed={active}
               onClick={() => setSelectedGenre(tab.slug)}
               className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
                 active
@@ -185,12 +192,14 @@ export function HomeView({
         ) : genreFeed ? (
           <div className="space-y-10">
             {genreFeed.tracks.length > 0 && (
-              <section className="space-y-4">
+              <section aria-labelledby="section-genre-tracks" className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-xl font-semibold text-white">{genreFeed.title} Tracks</h2>
+                    <h2 id="section-genre-tracks" className="font-display text-xl font-semibold text-white">
+                      {genreFeed.title} Tracks
+                    </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      Live songs from ZYVCRAMusic · Auto-queues endless radio
+                      Live songs from Sonora · Auto-queues endless radio
                     </p>
                   </div>
                   <button
@@ -231,7 +240,7 @@ export function HomeView({
                       onClick={handleLoadMoreGenre}
                       className="h-10 px-5 rounded-lg bg-[#141418] border border-white/[0.1] hover:bg-[#1B1B22] text-xs font-medium text-zinc-200 inline-flex items-center gap-2 transition-colors disabled:opacity-50"
                     >
-                      {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {loadingMore && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />}
                       <span>{loadingMore ? 'Loading more songs...' : 'Load More Songs'}</span>
                     </button>
                   </div>
@@ -240,8 +249,8 @@ export function HomeView({
             )}
 
             {genreFeed.playlists.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="font-display text-xl font-semibold text-white">
+              <section aria-labelledby="section-genre-playlists" className="space-y-4">
+                <h2 id="section-genre-playlists" className="font-display text-xl font-semibold text-white">
                   {genreFeed.title} Playlists
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -253,8 +262,8 @@ export function HomeView({
             )}
 
             {genreFeed.albums.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="font-display text-xl font-semibold text-white">
+              <section aria-labelledby="section-genre-albums" className="space-y-4">
+                <h2 id="section-genre-albums" className="font-display text-xl font-semibold text-white">
                   {genreFeed.title} Albums
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -273,13 +282,16 @@ export function HomeView({
             const isQuickPicks = idx === 0;
             const displayTracks = isQuickPicks ? section.tracks.slice(0, 12) : section.tracks.slice(0, 14);
 
+            const headingId = `section-home-${idx}`;
             return (
-              <section key={`${section.title}-${idx}`} className="space-y-4">
+              <section key={`${section.title}-${idx}`} aria-labelledby={headingId} className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-xl font-semibold text-white">{section.title}</h2>
+                    <h2 id={headingId} className="font-display text-xl font-semibold text-white">
+                      {section.title}
+                    </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      {isQuickPicks ? 'Start endless radio from any song' : 'Live from ZYVCRAMusic'}
+                      {isQuickPicks ? 'Start endless radio from any song' : 'Live from Sonora'}
                     </p>
                   </div>
 
@@ -293,7 +305,7 @@ export function HomeView({
                 </div>
 
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
-                  {displayTracks.map((track) => (
+                  {displayTracks.map((track, trackIdx) => (
                     <TrackRow
                       key={track.id}
                       track={track}
@@ -308,6 +320,7 @@ export function HomeView({
                       onCreatePlaylistWithTrack={onCreatePlaylistWithTrack}
                       onNavigate={onNavigate}
                       showAlbum={false}
+                      priority={idx === 0 && trackIdx < 4}
                     />
                   ))}
                 </div>
@@ -316,19 +329,23 @@ export function HomeView({
           }
 
           if (section.kind === 'cards' && section.cards && section.cards.length > 0) {
+            const headingId = `section-home-${idx}`;
             return (
-              <section key={`${section.title}-${idx}`} className="space-y-4">
+              <section key={`${section.title}-${idx}`} aria-labelledby={headingId} className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xl font-semibold text-white">{section.title}</h2>
+                  <h2 id={headingId} className="font-display text-xl font-semibold text-white">
+                    {section.title}
+                  </h2>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                  {section.cards.slice(0, 10).map((card) => (
+                  {section.cards.slice(0, 10).map((card, cardIdx) => (
                     <MediaCard
                       key={card.id}
                       item={card}
                       onNavigate={onNavigate}
                       onPlayTrack={(t) => onPlayTrack(t)}
+                      priority={idx <= 1 && cardIdx < 3}
                     />
                   ))}
                 </div>

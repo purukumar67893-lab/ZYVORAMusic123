@@ -176,13 +176,23 @@ export interface AiGenerateResponse {
   usage: UsageStatus;
 }
 
+export interface SongDetailResponse {
+  track: TrackItem;
+  relatedTracks: TrackItem[];
+}
+
 export type ViewRoute =
   | { view: 'home' }
   | { view: 'explore' }
   | { view: 'charts' }
+  | { view: 'songs' }
+  | { view: 'albums' }
+  | { view: 'artists' }
+  | { view: 'playlists'; selectedMood?: MoodCategory }
   | { view: 'moods'; selectedMood?: MoodCategory }
   | { view: 'library'; tab?: 'liked' | 'playlists' | 'recent'; playlistId?: string }
   | { view: 'search'; query: string; filter: SearchFilterType }
+  | { view: 'song'; id: string }
   | { view: 'album'; id: string }
   | { view: 'playlist'; id: string }
   | { view: 'artist'; id: string }

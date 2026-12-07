@@ -59,8 +59,8 @@ export function MoodsView({
             onClick={() => onSelectMood(undefined)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-zinc-200 transition-colors"
           >
-            <ChevronLeft className="w-4 h-4" />
-            <span>All Moods & Genres</span>
+            <ChevronLeft aria-hidden="true" className="w-4 h-4" />
+            <span>All Moods &amp; Genres</span>
           </button>
         </div>
 
@@ -68,7 +68,7 @@ export function MoodsView({
           <h1 className="font-display text-2xl md:text-3xl font-bold text-white">
             {detail?.title || selectedMood.title}
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">Curated ZYVCRAMusic playlists and stations.</p>
+          <p className="text-sm text-zinc-400 mt-1">Curated Sonora playlists and stations.</p>
         </div>
 
         {loading && (
@@ -79,24 +79,29 @@ export function MoodsView({
           </div>
         )}
 
-        {error && <div className="text-sm text-[#FF2D55]">{error}</div>}
+        {error && <div className="text-sm text-[#FF4D6D]">{error}</div>}
 
         {!loading &&
-          detail?.sections.map((sec, idx) => (
-            <section key={`${sec.title}-${idx}`} className="space-y-4">
-              <h2 className="font-display text-xl font-semibold text-white">{sec.title}</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                {(sec.cards || []).map((card) => (
-                  <MediaCard
-                    key={card.id}
-                    item={card}
-                    onNavigate={onNavigate}
-                    onPlayTrack={onPlayTrack}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          detail?.sections.map((sec, idx) => {
+            const headingId = `mood-section-${idx}`;
+            return (
+              <section key={`${sec.title}-${idx}`} aria-labelledby={headingId} className="space-y-4">
+                <h2 id={headingId} className="font-display text-xl font-semibold text-white">
+                  {sec.title}
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                  {(sec.cards || []).map((card) => (
+                    <MediaCard
+                      key={card.id}
+                      item={card}
+                      onNavigate={onNavigate}
+                      onPlayTrack={onPlayTrack}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
       </div>
     );
   }
@@ -104,25 +109,27 @@ export function MoodsView({
   return (
     <div className="space-y-6 pb-8">
       <div>
-        <h1 className="font-display text-2xl md:text-3xl font-bold text-white">Moods & Genres</h1>
+        <h1 id="moods-page-title" className="font-display text-2xl md:text-3xl font-bold text-white">
+          Moods &amp; Genres
+        </h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Select a mood or genre to browse curated ZYVCRAMusic playlists.
+          Select a mood or genre to browse curated Sonora playlists.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+      <section aria-labelledby="moods-page-title" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
         {moods.map((mood) => (
           <button
             key={`${mood.title}-${mood.params}`}
             type="button"
             onClick={() => onSelectMood(mood)}
-            className="p-4 rounded-xl bg-[#141418] border border-white/[0.08] hover:bg-[#1C1C23] hover:border-[#FF2D55]/60 text-left transition-colors"
+            className="p-4 rounded-xl bg-[#141418] border border-white/[0.08] hover:bg-[#1C1C23] hover:border-[#FF4D6D]/60 text-left transition-colors"
           >
             <div className="text-sm font-semibold text-white truncate">{mood.title}</div>
-            <div className="text-xs text-zinc-500 mt-1">Explore playlists</div>
+            <div className="text-xs text-zinc-400 mt-1">Explore playlists</div>
           </button>
         ))}
-      </div>
+      </section>
     </div>
   );
 }

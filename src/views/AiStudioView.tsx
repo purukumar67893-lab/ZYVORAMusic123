@@ -190,14 +190,20 @@ export function AiStudioView({
   if (!user) {
     return (
       <div className="py-8 pb-32 space-y-6">
-        <section className="rounded-2xl bg-[#141418] border border-white/[0.08] p-6 md:p-8 max-w-3xl">
+        <section
+          aria-labelledby="ai-studio-signin-heading"
+          className="rounded-2xl bg-[#141418] border border-white/[0.08] p-6 md:p-8 max-w-3xl"
+        >
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div className="space-y-2 max-w-xl">
-              <div className="flex items-center gap-2 text-xs font-medium text-[#FF2D55]">
-                <Sparkles className="w-4 h-4" />
-                <span>ZYVCRAMusic AI Studio</span>
+              <div className="flex items-center gap-2 text-xs font-medium text-[#FF4D6D]">
+                <Sparkles aria-hidden="true" className="w-4 h-4" />
+                <span>Sonora AI Studio</span>
               </div>
-              <h1 className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white">
+              <h1
+                id="ai-studio-signin-heading"
+                className="font-display text-2xl md:text-3xl font-bold tracking-tight text-white"
+              >
                 AI Music Creation &amp; Daily Credit Dashboard
               </h1>
               <p className="text-sm text-zinc-400 leading-relaxed">
@@ -215,24 +221,24 @@ export function AiStudioView({
               <div className="mt-1 font-mono text-xl font-semibold text-white tabular-nums">
                 {FIXED_DAILY_AI_LIMIT} Credits
               </div>
-              <div className="mt-1 text-xs text-zinc-500">Per registered account</div>
+              <div className="mt-1 text-xs text-zinc-400">Per registered account</div>
             </div>
             <div className="rounded-xl bg-[#1C1C22] border border-white/[0.06] p-4">
               <div className="text-xs text-zinc-400">Automatic Reset</div>
               <div className="mt-1 font-mono text-xl font-semibold text-white tabular-nums">
                 12:00 AM
               </div>
-              <div className="mt-1 text-xs text-zinc-500">Resets even while offline</div>
+              <div className="mt-1 text-xs text-zinc-400">Resets even while offline</div>
             </div>
             <div className="rounded-xl bg-[#1C1C22] border border-white/[0.06] p-4">
               <div className="text-xs text-zinc-400">Server-Verified</div>
               <div className="mt-1 font-mono text-xl font-semibold text-white">Synced</div>
-              <div className="mt-1 text-xs text-zinc-500">Consistent across devices</div>
+              <div className="mt-1 text-xs text-zinc-400">Consistent across devices</div>
             </div>
           </div>
 
           {authError && (
-            <div className="mt-5 rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-sm text-red-200">
+            <div role="alert" className="mt-5 rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-sm text-red-200">
               {authError}
             </div>
           )}
@@ -242,12 +248,12 @@ export function AiStudioView({
               type="button"
               onClick={onSignIn}
               disabled={authBusy}
-              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-lg bg-[#FF2D55] hover:bg-[#e0244a] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
             >
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck aria-hidden="true" className="w-4 h-4" />
               <span>{authBusy ? 'Connecting Google Account...' : 'Sign in with Google'}</span>
             </button>
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-zinc-400">
               Unlimited music streaming remains open whether signed in or browsing as a guest.
             </span>
           </div>
@@ -259,15 +265,18 @@ export function AiStudioView({
   return (
     <div className="py-4 pb-32 space-y-6">
       {/* Studio Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/[0.08] pb-5">
+      <section
+        aria-labelledby="ai-studio-heading"
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/[0.08] pb-5"
+      >
         <div>
           <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Sparkles className="w-3.5 h-3.5 text-[#FF2D55]" />
-            <span>ZYVCRAMusic AI Studio</span>
+            <Sparkles aria-hidden="true" className="w-3.5 h-3.5 text-[#FF4D6D]" />
+            <span>Sonora AI Studio</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono">{usage?.timezone || 'America/Los_Angeles'}</span>
           </div>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
+          <h1 id="ai-studio-heading" className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
             Daily AI Quota &amp; Studio
           </h1>
         </div>
@@ -275,7 +284,7 @@ export function AiStudioView({
         <div className="flex items-center gap-3 self-start sm:self-auto">
           <div className="text-right">
             <div className="text-sm font-medium text-white">
-              {user.displayName || 'ZYVCRAMusic Member'}
+              {user.displayName || 'Sonora Member'}
             </div>
             <div className="text-xs text-zinc-400">{user.email}</div>
           </div>
@@ -285,16 +294,19 @@ export function AiStudioView({
             disabled={authBusy}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#141418] hover:bg-[#1C1C22] border border-white/[0.08] text-xs font-medium text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Sign out</span>
           </button>
         </div>
-      </header>
+      </section>
 
       {/* Auto-Reset Confirmation or Usage Error */}
       {usage?.wasAutoReset && (
-        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 flex items-center gap-3 text-sm text-emerald-200">
-          <RotateCcw className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div
+          role="status"
+          className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 flex items-center gap-3 text-sm text-emerald-200"
+        >
+          <RotateCcw aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>
             New day started — your daily AI allowance was automatically restored to 100% ({dailyTotal}/{dailyTotal} credits).
           </span>
@@ -302,7 +314,7 @@ export function AiStudioView({
       )}
 
       {usageError && (
-        <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-sm text-red-200">
+        <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-sm text-red-200">
           {usageError}
         </div>
       )}
@@ -311,10 +323,10 @@ export function AiStudioView({
       {limitReached && (
         <div
           role="alert"
-          className="rounded-xl bg-[#FF2D55]/10 border border-[#FF2D55]/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          className="rounded-xl bg-[#FF4D6D]/10 border border-[#FF4D6D]/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-[#FF2D55] shrink-0 mt-0.5" />
+            <AlertTriangle aria-hidden="true" className="w-5 h-5 text-[#FF4D6D] shrink-0 mt-0.5" />
             <div>
               <h2 className="text-sm font-semibold text-white">
                 Daily AI Generation Limit Reached ({usedCredits}/{dailyTotal} Used)
@@ -338,7 +350,7 @@ export function AiStudioView({
           <div className="mt-2 font-mono text-3xl font-semibold text-white tabular-nums">
             {usageLoading && !usage ? '—' : dailyTotal}
           </div>
-          <div className="mt-1.5 text-xs text-zinc-500">Fixed 24-hour allowance</div>
+          <div className="mt-1.5 text-xs text-zinc-400">Fixed 24-hour allowance</div>
         </div>
 
         <div className="rounded-xl bg-[#141418] border border-white/[0.08] p-5">
@@ -346,7 +358,7 @@ export function AiStudioView({
           <div className="mt-2 font-mono text-3xl font-semibold text-white tabular-nums">
             {usageLoading && !usage ? '—' : usedCredits}
           </div>
-          <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+          <div className="mt-1.5 text-xs text-zinc-400 tabular-nums">
             Lifetime total: {usage?.totalLifetimeGenerations ?? 0}
           </div>
         </div>
@@ -355,12 +367,12 @@ export function AiStudioView({
           <div className="text-xs font-medium text-zinc-400">Remaining Credits</div>
           <div
             className={`mt-2 font-mono text-3xl font-semibold tabular-nums ${
-              limitReached ? 'text-[#FF2D55]' : 'text-emerald-400'
+              limitReached ? 'text-[#FF4D6D]' : 'text-emerald-400'
             }`}
           >
             {usageLoading && !usage ? '—' : remainingCredits}
           </div>
-          <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+          <div className="mt-1.5 text-xs text-zinc-400 tabular-nums">
             {remainingPercent}% of daily quota left
           </div>
         </div>
@@ -368,7 +380,7 @@ export function AiStudioView({
         <div className="rounded-xl bg-[#141418] border border-white/[0.08] p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-400">Next Reset Time</span>
-            <Clock className="w-3.5 h-3.5 text-zinc-500" />
+            <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
           </div>
           <div className="mt-2 font-mono text-3xl font-semibold text-white tabular-nums">
             {countdownFormatted}
@@ -406,13 +418,13 @@ export function AiStudioView({
         >
           <div
             className={`h-full transition-all duration-300 ${
-              limitReached ? 'bg-[#FF2D55]' : usagePercent >= 75 ? 'bg-amber-400' : 'bg-emerald-400'
+              limitReached ? 'bg-[#FF4D6D]' : usagePercent >= 75 ? 'bg-amber-400' : 'bg-emerald-400'
             }`}
             style={{ width: `${usagePercent}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between text-xs text-zinc-500 font-mono tabular-nums">
+        <div className="flex items-center justify-between text-xs text-zinc-400 font-mono tabular-nums">
           <span>Period: {usage?.periodKey || '—'}</span>
           <span>Auto-restore in {countdownFormatted}</span>
         </div>
@@ -421,16 +433,16 @@ export function AiStudioView({
       {/* Studio Workspace + Saved History */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Generator Form + Active Output */}
-        <section className="xl:col-span-7 space-y-5">
+        <section aria-labelledby="ai-create-heading" className="xl:col-span-7 space-y-5">
           <form
             onSubmit={handleSubmit}
             className="rounded-xl bg-[#141418] border border-white/[0.08] p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="font-display text-base font-semibold text-white">
-                Create with ZYVCRAMusic AI
+              <h2 id="ai-create-heading" className="font-display text-base font-semibold text-white">
+                Create with Sonora AI
               </h2>
-              <div className="flex items-center gap-1.5 overflow-x-auto">
+              <div role="group" aria-label="AI creation mode" className="flex items-center gap-1.5 overflow-x-auto">
                 {MODE_CONFIG.map((item) => {
                   const Icon = item.icon;
                   const active = mode === item.id;
@@ -438,14 +450,15 @@ export function AiStudioView({
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setMode(item.id)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         active
-                          ? 'bg-[#FF2D55] text-white'
+                          ? 'bg-[#D81B43] text-white'
                           : 'bg-[#1C1C22] text-zinc-400 hover:text-white border border-white/[0.06]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon aria-hidden="true" className="w-3.5 h-3.5" />
                       <span>{item.label}</span>
                     </button>
                   );
@@ -469,9 +482,9 @@ export function AiStudioView({
                     ? 'Daily limit reached. Generation unlocks automatically at 12:00 AM.'
                     : activeModeConfig.placeholder
                 }
-                className="w-full rounded-xl bg-[#0E0E12] border border-white/[0.08] focus:border-[#FF2D55]/60 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-zinc-500 disabled:opacity-50 resize-y"
+                className="w-full rounded-xl bg-[#0E0E12] border border-white/[0.08] focus:border-[#FF4D6D]/70 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-zinc-400 disabled:opacity-50 resize-y"
               />
-              <div className="mt-2 flex items-center justify-between gap-2 text-xs text-zinc-500">
+              <div className="mt-2 flex items-center justify-between gap-2 text-xs text-zinc-400">
                 <span>1 credit per generation</span>
                 <span className="font-mono tabular-nums">{prompt.length} / 500</span>
               </div>
@@ -479,7 +492,7 @@ export function AiStudioView({
 
             {/* Quick Prompt Ideas */}
             <div className="space-y-1.5">
-              <div className="text-xs text-zinc-500">Quick prompts</div>
+              <div className="text-xs text-zinc-400">Quick prompts</div>
               <div className="flex flex-wrap gap-2">
                 {activeModeConfig.presets.map((preset) => (
                   <button
@@ -496,7 +509,7 @@ export function AiStudioView({
             </div>
 
             {genError && (
-              <div className="rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-200">
+              <div role="alert" className="rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-200">
                 {genError}
               </div>
             )}
@@ -510,9 +523,9 @@ export function AiStudioView({
               <button
                 type="submit"
                 disabled={limitReached || generating || !prompt.trim()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#FF2D55] hover:bg-[#e0244a] disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] disabled:bg-zinc-800 disabled:text-zinc-400 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
+                <Sparkles aria-hidden="true" className="w-4 h-4" />
                 <span>
                   {generating
                     ? 'Generating...'
@@ -530,7 +543,7 @@ export function AiStudioView({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-xs text-zinc-400">
-                    <span className="uppercase font-mono text-[#FF2D55]">{activeRecord.mode}</span>
+                    <span className="uppercase font-mono text-[#FF4D6D]">{activeRecord.mode}</span>
                     <span className="mx-1.5" aria-hidden="true">·</span>
                     <span>{new Date(activeRecord.createdAtIso).toLocaleString()}</span>
                   </div>
@@ -547,12 +560,12 @@ export function AiStudioView({
                   >
                     {copiedId === activeRecord.id ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check aria-hidden="true" className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy aria-hidden="true" className="w-3.5 h-3.5" />
                         <span>Copy</span>
                       </>
                     )}
@@ -568,7 +581,7 @@ export function AiStudioView({
                     }
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1C1C22] hover:bg-white/[0.08] border border-white/[0.06] text-xs text-zinc-300 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Search className="w-3.5 h-3.5" />
+                    <Search aria-hidden="true" className="w-3.5 h-3.5" />
                     <span>Find Tracks</span>
                   </button>
                 </div>
@@ -586,15 +599,18 @@ export function AiStudioView({
         </section>
 
         {/* Right: Synced History */}
-        <aside className="xl:col-span-5 rounded-xl bg-[#141418] border border-white/[0.08] p-5 space-y-4">
+        <aside
+          aria-labelledby="saved-generations-heading"
+          className="xl:col-span-5 rounded-xl bg-[#141418] border border-white/[0.08] p-5 space-y-4"
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <History className="w-4 h-4 text-zinc-400" />
-              <h2 className="font-display text-base font-semibold text-white">
+              <History aria-hidden="true" className="w-4 h-4 text-zinc-400" />
+              <h2 id="saved-generations-heading" className="font-display text-base font-semibold text-white">
                 Saved Generations
               </h2>
             </div>
-            <span className="font-mono text-xs text-zinc-500 tabular-nums">
+            <span className="font-mono text-xs text-zinc-400 tabular-nums">
               {history.length}
             </span>
           </div>
@@ -613,7 +629,7 @@ export function AiStudioView({
                     key={item.id}
                     className={`rounded-lg border p-3.5 transition-colors ${
                       isSelected
-                        ? 'bg-[#1C1C22] border-[#FF2D55]/50'
+                        ? 'bg-[#1C1C22] border-[#FF4D6D]/60'
                         : 'bg-[#0E0E12] border-white/[0.06] hover:border-white/[0.14]'
                     }`}
                   >
@@ -624,7 +640,7 @@ export function AiStudioView({
                         className="text-left min-w-0 flex-1 cursor-pointer"
                       >
                         <div className="text-[11px] font-mono text-zinc-400">
-                          <span className="uppercase text-[#FF2D55]">{item.mode}</span>
+                          <span className="uppercase text-[#FF4D6D]">{item.mode}</span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
                           <span>{item.periodKey}</span>
                         </div>
@@ -641,9 +657,9 @@ export function AiStudioView({
                         onClick={() => void handleDelete(item.id)}
                         disabled={deletingId === item.id}
                         aria-label={`Delete ${item.title}`}
-                        className="p-1.5 text-zinc-500 hover:text-red-400 rounded-md transition-colors shrink-0 cursor-pointer"
+                        className="p-1.5 text-zinc-400 hover:text-red-400 rounded-md transition-colors shrink-0 cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>

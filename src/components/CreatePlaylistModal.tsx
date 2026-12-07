@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { DEFAULT_COVERS } from '../lib/storage';
 import type { TrackItem } from '../types/music';
@@ -20,6 +20,15 @@ export function CreatePlaylistModal({
   const [description, setDescription] = useState('');
   const [coverUrl, setCoverUrl] = useState(DEFAULT_COVERS[0]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -34,17 +43,24 @@ export function CreatePlaylistModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-2xl bg-[#15151B] border border-white/[0.1] p-6 shadow-2xl">
+      <div className="fixed inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-playlist-title"
+        className="relative z-10 w-full max-w-md rounded-2xl bg-[#15151B] border border-white/[0.1] p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display text-lg font-semibold text-white">Create Playlist</h2>
+          <h2 id="create-playlist-title" className="font-display text-lg font-semibold text-white">
+            Create Playlist
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label="Close create playlist dialog"
             className="p-1.5 text-zinc-400 hover:text-white rounded-md"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -61,7 +77,7 @@ export function CreatePlaylistModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Late Night Sessions"
-              className="w-full h-10 px-3.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#FF2D55]"
+              className="w-full h-10 px-3.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-sm text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#FF4D6D]"
             />
           </div>
 
@@ -74,26 +90,41 @@ export function CreatePlaylistModal({
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Curated favorites from ZYVCRAMusic"
-              className="w-full h-10 px-3.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#FF2D55]"
+              placeholder="Curated favorites from Sonora"
+              className="w-full h-10 px-3.5 rounded-lg bg-[#0E0E12] border border-white/[0.1] text-sm text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#FF4D6D]"
             />
           </div>
 
           <div>
-            <div className="block text-xs font-medium text-zinc-400 mb-2">Cover Artwork</div>
-            <div className="flex items-center gap-3">
-              {DEFAULT_COVERS.map((url, idx) => (
-                <button
-                  key={url}
-                  type="button"
-                  onClick={() => setCoverUrl(url)}
-                  className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-colors ${
-                    coverUrl === url ? 'border-[#FF2D55]' : 'border-transparent opacity-60 hover:opacity-100'
-                  }`}
-                >
-                  <img src={url} alt={`Cover option ${idx + 1}`} className="w-full h-full object-cover" />
-                </button>
-              ))}
+            <div id="cover-artwork-label" className="block text-xs font-medium text-zinc-400 mb-2">
+              Cover Artwork
+            </div>
+            <div role="radiogroup" aria-labelledby="cover-artwork-label" className="flex items-center gap-3">
+              {DEFAULT_COVERS.map((url, idx) => {
+                const selected = coverUrl === url;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`Select cover artwork ${idx + 1}`}
+                    onClick={() => setCoverUrl(url)}
+                    className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-colors ${
+                      selected ? 'border-[#FF4D6D]' : 'border-transparent opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt={`Playlist cover option ${idx + 1}`}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -113,7 +144,7 @@ export function CreatePlaylistModal({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#FF2D55] hover:bg-[#E12248] rounded-lg transition-colors"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#D81B43] hover:bg-[#BE123C] rounded-lg transition-colors"
             >
               Create Playlist
             </button>

@@ -1,0 +1,112 @@
+{
+  "specVersion": "0.91",
+  "host": {
+    "displayName": "Sonora",
+    "identifier": "https://sonora-8547.ai.studio"
+  },
+  "entries": [
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:sonora-8547.ai.studio:skills:music-discovery",
+      "displayName": "Sonora Music Discovery Guide",
+      "type": "application/agent-skills+md",
+      "url": "https://sonora-8547.ai.studio/llms.txt",
+      "description": "Concise Markdown guide to Sonora public music catalog pages, search, charts, albums, artists, and playlists.",
+      "capabilities": [
+        "MusicSearch",
+        "SongDiscovery",
+        "AlbumBrowsing",
+        "ArtistDiscovery",
+        "PlaylistBrowsing"
+      ],
+      "tags": [
+        "music",
+        "streaming",
+        "songs",
+        "albums",
+        "artists",
+        "playlists"
+      ],
+      "representativeQueries": [
+        "find trending songs and music charts on Sonora",
+        "browse albums artists and curated playlists on Sonora",
+        "read the public page guide for Sonora music streaming"
+      ],
+      "trustManifest": {
+        "identity": "https://sonora-8547.ai.studio",
+        "identityType": "https"
+      }
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:sonora-8547.ai.studio:skills:webmcp-music-tools",
+      "displayName": "Sonora WebMCP Music Tools",
+      "type": "application/agent-skills+json",
+      "data": {
+        "name": "sonora-webmcp-music-tools",
+        "version": "1.0.0",
+        "origin": "https://sonora-8547.ai.studio/",
+        "transport": "webmcp",
+        "tools": [
+          {
+            "name": "search_music",
+            "description": "Search Sonora for public songs, videos, albums, artists, and playlists.",
+            "readOnly": true,
+            "parameters": {
+              "query": "string (required)",
+              "type": "all | song | video | album | artist | playlist (optional)"
+            }
+          },
+          {
+            "name": "navigate_music_section",
+            "description": "Open a public discovery section on Sonora such as home, songs, albums, artists, playlists, explore, charts, or moods.",
+            "readOnly": true,
+            "parameters": {
+              "section": "home | songs | albums | artists | playlists | explore | charts | moods (required)"
+            }
+          },
+          {
+            "name": "open_music_item",
+            "description": "Open a public song, album, artist, or playlist page on Sonora by its public catalog ID.",
+            "readOnly": true,
+            "parameters": {
+              "kind": "song | album | artist | playlist (required)",
+              "id": "string (required)"
+            }
+          },
+          {
+            "name": "play_song",
+            "description": "Search for a public track on Sonora and start embedded playback in the web player.",
+            "readOnly": false,
+            "parameters": {
+              "query": "string (required)"
+            }
+          }
+        ]
+      },
+      "description": "Browser-native WebMCP tools exposed on Sonora for searching public music, navigating catalog views, opening albums or artists, and playing tracks.",
+      "capabilities": [
+        "WebMCP",
+        "SearchMusic",
+        "NavigateCatalog",
+        "OpenMusicItem",
+        "PlayPublicTrack"
+      ],
+      "tags": [
+        "webmcp",
+        "music-search",
+        "catalog-navigation",
+        "audio-playback"
+      ],
+      "representativeQueries": [
+        "search Sonora for a song artist or album",
+        "open trending charts songs albums or artists on Sonora",
+        "play a song by title or artist on Sonora"
+      ],
+      "trustManifest": {
+        "identity": "https://sonora-8547.ai.studio",
+        "identityType": "https"
+      }
+    }
+  ]
+}
