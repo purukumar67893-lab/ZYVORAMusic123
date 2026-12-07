@@ -1,7 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ytMusicApi, aiStudioApi } from './lib/api';
 import { playbackClock } from './lib/playbackClock';
-import { applyClientSeo, SITE_URL } from './lib/seo';
+import {
+  applyClientSeo,
+  buildCollectionPageGraph,
+  buildHomeGraph,
+  mediaCardToSchemaItem,
+  SITE_URL,
+} from './lib/seo';
 import { registerSonoraWebMcpTools } from './lib/webmcp';
 import type { AuthUser } from './lib/firebase';
 import { libraryStorage } from './lib/storage';
@@ -1006,88 +1012,127 @@ export default function App() {
   const mainScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
+    const currentPath = pathnameFromRoute(route) || '/';
+
     if (route.view === 'song' || route.view === 'album' || route.view === 'artist' || route.view === 'playlist') {
+      applyClientSeo({
+        title: `${pageTitle} | Sonora`,
+        description: 'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+        canonicalPath: currentPath,
+        schema: buildHomeGraph(),
+      });
       return;
     }
 
+    const homeTracks =
+      homeData?.sections.flatMap((s) => s.tracks || []).slice(0, 12) || [];
+    const homeCards =
+      homeData?.sections.flatMap((s) => s.cards || []) || [];
+    const albumCards = [
+      ...(exploreData?.newReleases || []),
+      ...homeCards.filter((c) => c.itemType === 'album'),
+    ].slice(0, 12);
+    const playlistCards = homeCards.filter((c) => c.itemType === 'playlist').slice(0, 12);
+    const trendingTracks = (exploreData?.trending || homeTracks).slice(0, 12);
+
+    const trackToSchemaItem = (t: TrackItem) => ({
+      type: 'MusicRecording' as const,
+      name: t.title,
+      url: `${SITE_URL}/song/${encodeURIComponent(t.id)}`,
+      image: t.thumbnail,
+    });
+
     const seoByView: Record<
       Exclude<ViewRoute['view'], 'song' | 'album' | 'artist' | 'playlist'>,
-      { title: string; description: string; ogDescription?: string; robots?: string; schema?: Record<string, unknown> | null }
+      { title: string; description: string; ogDescription?: string; robots?: string; schema: Record<string, unknown> | null }
     > = {
       home: {
         title: 'Sonora - Discover and Listen to Music',
         description:
           'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
         ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
-        schema: null,
+        schema: buildHomeGraph(),
       },
       songs: {
         title: 'Songs - Listen to Top Tracks | Sonora',
         description:
           'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
+        schema: buildCollectionPageGraph({
           name: 'Songs on Sonora',
-          url: `${SITE_URL}/songs`,
-        },
+          description: 'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+          path: '/songs',
+          items: homeTracks.map(trackToSchemaItem),
+        }),
       },
       albums: {
         title: 'Albums - Discover New Music Releases | Sonora',
         description:
           'Browse new album releases, singles, and complete tracklists on Sonora.',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
+        schema: buildCollectionPageGraph({
           name: 'Albums on Sonora',
-          url: `${SITE_URL}/albums`,
-        },
+          description: 'Browse new album releases, singles, and complete tracklists on Sonora.',
+          path: '/albums',
+          items: albumCards.map(mediaCardToSchemaItem),
+        }),
       },
       artists: {
         title: 'Artists - Explore Top Musicians | Sonora',
         description:
           'Discover popular artists, top songs, albums, and discographies on Sonora.',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
+        schema: buildCollectionPageGraph({
           name: 'Artists on Sonora',
-          url: `${SITE_URL}/artists`,
-        },
+          description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+          path: '/artists',
+        }),
       },
       playlists: {
         title: 'Playlists - Curated Moods & Mixes | Sonora',
         description:
           'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'CollectionPage',
+        schema: buildCollectionPageGraph({
           name: 'Playlists on Sonora',
-          url: `${SITE_URL}/playlists`,
-        },
+          description: 'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+          path: '/playlists',
+          items: playlistCards.map(mediaCardToSchemaItem),
+        }),
       },
       explore: {
         title: 'Explore Music, Albums & Genres | Sonora',
         description:
           'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
-        schema: null,
+        schema: buildCollectionPageGraph({
+          name: 'Explore Music on Sonora',
+          description: 'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+          path: '/explore',
+          items: (exploreData?.newReleases || []).slice(0, 12).map(mediaCardToSchemaItem),
+        }),
       },
       charts: {
         title: 'Trending Music Charts & Top Songs | Sonora',
         description:
           'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
-        schema: null,
+        schema: buildCollectionPageGraph({
+          name: 'Trending Music Charts on Sonora',
+          description: 'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+          path: '/charts',
+          items: trendingTracks.map(trackToSchemaItem),
+        }),
       },
       moods: {
         title: 'Moods, Genres & Curated Radio Mixes | Sonora',
         description:
           'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
-        schema: null,
+        schema: buildCollectionPageGraph({
+          name: 'Moods & Genres on Sonora',
+          description: 'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+          path: '/moods',
+        }),
       },
       'ai-studio': {
         title: 'AI Music Studio & Lyrics Generator | Sonora',
         description:
           'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
-        schema: null,
+        schema: buildHomeGraph(),
       },
       library: {
         title: 'Your Music Library | Sonora',
@@ -1108,11 +1153,11 @@ export default function App() {
       title: cfg.title,
       description: cfg.description,
       ogDescription: cfg.ogDescription,
-      canonicalPath: pathnameFromRoute(route) || undefined,
+      canonicalPath: currentPath,
       robots: cfg.robots || 'index, follow',
-      schema: cfg.schema ?? null,
+      schema: cfg.schema,
     });
-  }, [route, pageTitle]);
+  }, [route, pageTitle, homeData, exploreData]);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0B0B0E] text-[#F4F4F6]">

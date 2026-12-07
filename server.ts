@@ -2324,15 +2324,99 @@ async function createApp() {
     return res.status(204).end();
   });
 
+  const ORG_ID = `${CANONICAL_SITE_URL}/#organization`;
+  const WEBSITE_ID = `${CANONICAL_SITE_URL}/#website`;
+
+  const BASE_ORG_SCHEMA = {
+    '@type': 'Organization',
+    '@id': ORG_ID,
+    name: 'Sonora',
+    url: `${CANONICAL_SITE_URL}/`,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${CANONICAL_SITE_URL}/favicon.svg`,
+    },
+    description:
+      'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+  };
+
+  const BASE_SITE_SCHEMA = {
+    '@type': 'WebSite',
+    '@id': WEBSITE_ID,
+    name: 'Sonora',
+    url: `${CANONICAL_SITE_URL}/`,
+    description:
+      'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+    isAccessibleForFree: true,
+    publisher: { '@id': ORG_ID },
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: `${CANONICAL_SITE_URL}/?q={search_term_string}`,
+      'query-input': 'required name=search_term_string',
+    },
+  };
+
+  const formatServerIsoDuration = (duration?: string): string | undefined => {
+    if (!duration) return undefined;
+    const parts = duration
+      .trim()
+      .split(':')
+      .map((p) => Number.parseInt(p, 10));
+    if (parts.some((n) => Number.isNaN(n) || n < 0)) return undefined;
+    if (parts.length === 2) return `PT${parts[0]}M${parts[1]}S`;
+    if (parts.length === 3) return `PT${parts[0]}H${parts[1]}M${parts[2]}S`;
+    return undefined;
+  };
+
+  const buildCollectionGraphServer = (
+    name: string,
+    description: string,
+    pathUrl: string,
+    items?: Array<{ type: string; name: string; url: string; image?: string }>
+  ) => {
+    const pageUrl = `${CANONICAL_SITE_URL}${pathUrl}`;
+    const validItems = (items || []).slice(0, 12).filter((i) => i.name && i.url);
+    const pageNode: Record<string, unknown> = {
+      '@type': 'CollectionPage',
+      '@id': `${pageUrl}#webpage`,
+      name,
+      description,
+      url: pageUrl,
+      isAccessibleForFree: true,
+      isPartOf: { '@id': WEBSITE_ID },
+    };
+    if (validItems.length > 0) {
+      pageNode.mainEntity = {
+        '@type': 'ItemList',
+        numberOfItems: validItems.length,
+        itemListElement: validItems.map((item, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          item: {
+            '@type': item.type,
+            name: item.name,
+            url: item.url,
+            ...(item.image ? { image: item.image } : {}),
+          },
+        })),
+      };
+    }
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [BASE_ORG_SCHEMA, BASE_SITE_SCHEMA, pageNode],
+    };
+  };
+
   const ROUTE_SEO_META: Record<
     string,
-    { title: string; description: string; ogDescription?: string; canonicalPath: string; robots: string }
+    { title: string; description: string; ogDescription?: string; ogType?: string; canonicalPath: string; robots: string }
   > = {
     '/': {
       title: 'Sonora - Discover and Listen to Music',
       description:
         'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
       ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
+      ogType: 'website',
       canonicalPath: '/',
       robots: 'index, follow',
     },
@@ -2340,6 +2424,7 @@ async function createApp() {
       title: 'Songs - Listen to Top Tracks | Sonora',
       description:
         'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+      ogType: 'website',
       canonicalPath: '/songs',
       robots: 'index, follow',
     },
@@ -2347,6 +2432,7 @@ async function createApp() {
       title: 'Albums - Discover New Music Releases | Sonora',
       description:
         'Browse new album releases, singles, and complete tracklists on Sonora.',
+      ogType: 'website',
       canonicalPath: '/albums',
       robots: 'index, follow',
     },
@@ -2354,6 +2440,7 @@ async function createApp() {
       title: 'Artists - Explore Top Musicians | Sonora',
       description:
         'Discover popular artists, top songs, albums, and discographies on Sonora.',
+      ogType: 'website',
       canonicalPath: '/artists',
       robots: 'index, follow',
     },
@@ -2361,6 +2448,7 @@ async function createApp() {
       title: 'Playlists - Curated Moods & Mixes | Sonora',
       description:
         'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+      ogType: 'website',
       canonicalPath: '/playlists',
       robots: 'index, follow',
     },
@@ -2368,6 +2456,7 @@ async function createApp() {
       title: 'Explore Music, Albums & Genres | Sonora',
       description:
         'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+      ogType: 'website',
       canonicalPath: '/explore',
       robots: 'index, follow',
     },
@@ -2375,6 +2464,7 @@ async function createApp() {
       title: 'Trending Music Charts & Top Songs | Sonora',
       description:
         'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+      ogType: 'website',
       canonicalPath: '/charts',
       robots: 'index, follow',
     },
@@ -2382,6 +2472,7 @@ async function createApp() {
       title: 'Moods, Genres & Curated Radio Mixes | Sonora',
       description:
         'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+      ogType: 'website',
       canonicalPath: '/moods',
       robots: 'index, follow',
     },
@@ -2389,12 +2480,14 @@ async function createApp() {
       title: 'AI Music Studio & Lyrics Generator | Sonora',
       description:
         'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
+      ogType: 'website',
       canonicalPath: '/ai-studio',
       robots: 'index, follow',
     },
     '/library': {
       title: 'Your Music Library | Sonora',
       description: 'Access your liked songs, listening history, and custom playlists on Sonora.',
+      ogType: 'website',
       canonicalPath: '/library',
       robots: 'noindex, follow',
     },
@@ -2409,56 +2502,322 @@ async function createApp() {
 
   const resolveRouteSeoMeta = (reqPath: string) => {
     const cleanPath = reqPath.replace(/\/+$/, '') || '/';
+    const homeCached = getCached<HomeFeedResponse>('home');
+    const exploreCached = getCached<ExploreResponse>('explore');
+
     if (ROUTE_SEO_META[cleanPath]) {
-      return ROUTE_SEO_META[cleanPath];
+      const base = ROUTE_SEO_META[cleanPath];
+      if (cleanPath === '/' || cleanPath === '/ai-studio') {
+        return {
+          ...base,
+          schema: {
+            '@context': 'https://schema.org',
+            '@graph': [BASE_ORG_SCHEMA, BASE_SITE_SCHEMA],
+          },
+        };
+      }
+      if (cleanPath === '/library') {
+        return { ...base, schema: null };
+      }
+      if (cleanPath === '/songs' || cleanPath === '/charts') {
+        const tracks = (
+          cleanPath === '/charts'
+            ? exploreCached?.trending
+            : homeCached?.sections.flatMap((s) => s.tracks || [])
+        )?.slice(0, 12);
+        return {
+          ...base,
+          schema: buildCollectionGraphServer(
+            base.title,
+            base.description,
+            cleanPath,
+            tracks?.map((t) => ({
+              type: 'MusicRecording',
+              name: t.title,
+              url: `${CANONICAL_SITE_URL}/song/${encodeURIComponent(t.id)}`,
+              image: t.thumbnail,
+            }))
+          ),
+        };
+      }
+      if (cleanPath === '/albums' || cleanPath === '/explore') {
+        const cards = (
+          exploreCached?.newReleases ||
+          homeCached?.sections.flatMap((s) => s.cards || []).filter((c) => c.itemType === 'album')
+        )?.slice(0, 12);
+        return {
+          ...base,
+          schema: buildCollectionGraphServer(
+            base.title,
+            base.description,
+            cleanPath,
+            cards?.map((c) => ({
+              type: c.itemType === 'playlist' ? 'MusicPlaylist' : 'MusicAlbum',
+              name: c.title,
+              url: `${CANONICAL_SITE_URL}/${c.itemType === 'playlist' ? 'playlist' : 'album'}/${encodeURIComponent(c.id)}`,
+              image: c.thumbnail,
+            }))
+          ),
+        };
+      }
+      if (cleanPath === '/playlists') {
+        const cards = homeCached?.sections
+          .flatMap((s) => s.cards || [])
+          .filter((c) => c.itemType === 'playlist')
+          .slice(0, 12);
+        return {
+          ...base,
+          schema: buildCollectionGraphServer(
+            base.title,
+            base.description,
+            cleanPath,
+            cards?.map((c) => ({
+              type: 'MusicPlaylist',
+              name: c.title,
+              url: `${CANONICAL_SITE_URL}/playlist/${encodeURIComponent(c.id)}`,
+              image: c.thumbnail,
+            }))
+          ),
+        };
+      }
+      return {
+        ...base,
+        schema: buildCollectionGraphServer(base.title, base.description, cleanPath),
+      };
     }
+
     if (cleanPath.startsWith('/song/')) {
       const id = decodeURIComponent(cleanPath.slice('/song/'.length));
       const cached = getCached<{ track: TrackItem }>(`song:${id}`);
       const songTitle = cached?.track?.title || 'Song';
       const artistName = cached?.track?.artists?.map((a) => a.name).join(', ') || 'Artist';
+      const canonicalPath = `/song/${encodeURIComponent(id)}`;
+      const songUrl = `${CANONICAL_SITE_URL}${canonicalPath}`;
+      const isoDuration = formatServerIsoDuration(cached?.track?.duration);
+      const recordingNode: Record<string, unknown> = {
+        '@type': 'MusicRecording',
+        '@id': `${songUrl}#recording`,
+        name: songTitle,
+        url: songUrl,
+        mainEntityOfPage: songUrl,
+        image: cached?.track?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        isAccessibleForFree: true,
+        ...(isoDuration ? { duration: isoDuration } : {}),
+        ...(cached?.track?.artists?.length
+          ? {
+              byArtist: cached.track.artists.map((a) => ({
+                '@type': 'MusicGroup',
+                name: a.name,
+                ...(a.id ? { url: `${CANONICAL_SITE_URL}/artist/${encodeURIComponent(a.id)}` } : {}),
+              })),
+            }
+          : {}),
+        ...(cached?.track?.album?.name
+          ? {
+              inAlbum: {
+                '@type': 'MusicAlbum',
+                name: cached.track.album.name,
+                ...(cached.track.album.id
+                  ? { url: `${CANONICAL_SITE_URL}/album/${encodeURIComponent(cached.track.album.id)}` }
+                  : {}),
+              },
+            }
+          : {}),
+      };
       return {
         title: `${songTitle} - ${artistName} | Sonora`,
         description: `Listen to ${songTitle} by ${artistName} on Sonora. Explore the album and discover more music.`,
-        canonicalPath: `/song/${encodeURIComponent(id)}`,
+        ogType: 'music.song',
+        canonicalPath,
         robots: 'index, follow',
+        schema: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            BASE_ORG_SCHEMA,
+            BASE_SITE_SCHEMA,
+            {
+              '@type': 'WebPage',
+              '@id': `${songUrl}#webpage`,
+              url: songUrl,
+              name: `${songTitle} - ${artistName} | Sonora`,
+              isAccessibleForFree: true,
+              isPartOf: { '@id': WEBSITE_ID },
+              mainEntity: { '@id': `${songUrl}#recording` },
+            },
+            recordingNode,
+          ],
+        },
       };
     }
+
     if (cleanPath.startsWith('/album/')) {
       const id = decodeURIComponent(cleanPath.slice('/album/'.length));
       const cached = getCached<AlbumDetailResponse>(`album:${id}`);
       const albumTitle = cached?.title || 'Album';
       const artistName = cached?.artists?.map((a) => a.name).join(', ') || 'Artist';
+      const canonicalPath = `/album/${encodeURIComponent(id)}`;
+      const albumUrl = `${CANONICAL_SITE_URL}${canonicalPath}`;
+      const albumNode: Record<string, unknown> = {
+        '@type': 'MusicAlbum',
+        '@id': `${albumUrl}#album`,
+        name: albumTitle,
+        url: albumUrl,
+        mainEntityOfPage: albumUrl,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        isAccessibleForFree: true,
+        ...(cached?.tracks ? { numTracks: cached.tracks.length } : {}),
+        ...(cached?.artists?.length
+          ? {
+              byArtist: cached.artists.map((a) => ({
+                '@type': 'MusicGroup',
+                name: a.name,
+                ...(a.id ? { url: `${CANONICAL_SITE_URL}/artist/${encodeURIComponent(a.id)}` } : {}),
+              })),
+            }
+          : {}),
+        ...(cached?.tracks?.length
+          ? {
+              track: cached.tracks.slice(0, 25).map((t) => {
+                const iso = formatServerIsoDuration(t.duration);
+                return {
+                  '@type': 'MusicRecording',
+                  name: t.title,
+                  url: `${CANONICAL_SITE_URL}/song/${encodeURIComponent(t.id)}`,
+                  ...(iso ? { duration: iso } : {}),
+                };
+              }),
+            }
+          : {}),
+      };
       return {
         title: `${albumTitle} - ${artistName} | Sonora`,
         description: `Listen to ${albumTitle} by ${artistName} on Sonora. Stream full album tracks and discover more music.`,
-        canonicalPath: `/album/${encodeURIComponent(id)}`,
+        ogType: 'music.album',
+        canonicalPath,
         robots: 'index, follow',
+        schema: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            BASE_ORG_SCHEMA,
+            BASE_SITE_SCHEMA,
+            {
+              '@type': 'WebPage',
+              '@id': `${albumUrl}#webpage`,
+              url: albumUrl,
+              name: `${albumTitle} - ${artistName} | Sonora`,
+              isAccessibleForFree: true,
+              isPartOf: { '@id': WEBSITE_ID },
+              mainEntity: { '@id': `${albumUrl}#album` },
+            },
+            albumNode,
+          ],
+        },
       };
     }
+
     if (cleanPath.startsWith('/artist/')) {
       const id = decodeURIComponent(cleanPath.slice('/artist/'.length));
       const cached = getCached<ArtistDetailResponse>(`artist:${id}`);
       const artistName = cached?.name || 'Artist';
+      const canonicalPath = `/artist/${encodeURIComponent(id)}`;
+      const artistUrl = `${CANONICAL_SITE_URL}${canonicalPath}`;
+      const artistNode: Record<string, unknown> = {
+        '@type': 'MusicGroup',
+        '@id': `${artistUrl}#artist`,
+        name: artistName,
+        url: artistUrl,
+        mainEntityOfPage: artistUrl,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        description: cached?.description || `Listen to ${artistName} on Sonora.`,
+      };
       return {
         title: `${artistName} | Sonora`,
         description: `Listen to top songs, albums, and singles by ${artistName} on Sonora.`,
-        canonicalPath: `/artist/${encodeURIComponent(id)}`,
+        ogType: 'music.musician',
+        canonicalPath,
         robots: 'index, follow',
+        schema: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            BASE_ORG_SCHEMA,
+            BASE_SITE_SCHEMA,
+            {
+              '@type': 'ProfilePage',
+              '@id': `${artistUrl}#webpage`,
+              url: artistUrl,
+              name: `${artistName} | Sonora`,
+              isAccessibleForFree: true,
+              isPartOf: { '@id': WEBSITE_ID },
+              mainEntity: { '@id': `${artistUrl}#artist` },
+            },
+            artistNode,
+          ],
+        },
       };
     }
+
     if (cleanPath.startsWith('/playlist/')) {
       const id = decodeURIComponent(cleanPath.slice('/playlist/'.length));
       const cached = getCached<PlaylistDetailResponse>(`playlist:${id}`);
       const playlistTitle = cached?.title || 'Playlist';
+      const canonicalPath = `/playlist/${encodeURIComponent(id)}`;
+      const playlistUrl = `${CANONICAL_SITE_URL}${canonicalPath}`;
+      const playlistNode: Record<string, unknown> = {
+        '@type': 'MusicPlaylist',
+        '@id': `${playlistUrl}#playlist`,
+        name: playlistTitle,
+        url: playlistUrl,
+        mainEntityOfPage: playlistUrl,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        isAccessibleForFree: true,
+        ...(cached?.tracks ? { numTracks: cached.tracks.length } : {}),
+        ...(cached?.tracks?.length
+          ? {
+              track: cached.tracks.slice(0, 25).map((t) => {
+                const iso = formatServerIsoDuration(t.duration);
+                return {
+                  '@type': 'MusicRecording',
+                  name: t.title,
+                  url: `${CANONICAL_SITE_URL}/song/${encodeURIComponent(t.id)}`,
+                  ...(iso ? { duration: iso } : {}),
+                };
+              }),
+            }
+          : {}),
+      };
       return {
         title: `${playlistTitle} | Sonora`,
         description: `Listen to the ${playlistTitle} playlist on Sonora. Stream curated tracks and discover new music.`,
-        canonicalPath: `/playlist/${encodeURIComponent(id)}`,
+        ogType: 'music.playlist',
+        canonicalPath,
         robots: 'index, follow',
+        schema: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            BASE_ORG_SCHEMA,
+            BASE_SITE_SCHEMA,
+            {
+              '@type': 'WebPage',
+              '@id': `${playlistUrl}#webpage`,
+              url: playlistUrl,
+              name: `${playlistTitle} | Sonora`,
+              isAccessibleForFree: true,
+              isPartOf: { '@id': WEBSITE_ID },
+              mainEntity: { '@id': `${playlistUrl}#playlist` },
+            },
+            playlistNode,
+          ],
+        },
       };
     }
-    return ROUTE_SEO_META['/'];
+
+    return {
+      ...ROUTE_SEO_META['/'],
+      schema: {
+        '@context': 'https://schema.org',
+        '@graph': [BASE_ORG_SCHEMA, BASE_SITE_SCHEMA],
+      },
+    };
   };
 
   const applyRouteSeoToHtml = (html: string, reqPath: string) => {
@@ -2467,6 +2826,10 @@ async function createApp() {
     const safeTitle = escapeHtmlAttr(meta.title);
     const safeDesc = escapeHtmlAttr(meta.description);
     const safeOgDesc = escapeHtmlAttr(meta.ogDescription || meta.description);
+    const safeOgType = escapeHtmlAttr(meta.ogType || 'website');
+    const jsonLdReplacement = meta.schema
+      ? `<script id="sonora-base-jsonld" type="application/ld+json">${JSON.stringify(meta.schema).replace(/</g, '\\u003c')}</script>`
+      : '';
 
     return html
       .replace(/<title>[\s\S]*?<\/title>/, `<title>${safeTitle}</title>`)
@@ -2477,6 +2840,10 @@ async function createApp() {
       .replace(
         /<meta\s+name="description"[\s\S]*?\/>/,
         `<meta name="description" content="${safeDesc}" />`
+      )
+      .replace(
+        /<meta\s+property="og:type"[\s\S]*?\/>/,
+        `<meta property="og:type" content="${safeOgType}" />`
       )
       .replace(
         /<meta\s+property="og:url"[\s\S]*?\/>/,
@@ -2501,6 +2868,10 @@ async function createApp() {
       .replace(
         /<link\s+rel="canonical"[\s\S]*?\/>/,
         `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`
+      )
+      .replace(
+        /<script\s+id="sonora-base-jsonld"\s+type="application\/ld\+json">[\s\S]*?<\/script>/,
+        jsonLdReplacement
       );
   };
 

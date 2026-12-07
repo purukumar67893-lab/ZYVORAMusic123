@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Play, Shuffle } from 'lucide-react';
 import { ytMusicApi } from '../lib/api';
-import { applyClientSeo, SITE_URL } from '../lib/seo';
+import {
+  applyClientSeo,
+  buildMusicAlbumGraph,
+  buildMusicGroupGraph,
+  buildMusicPlaylistGraph,
+} from '../lib/seo';
 import type {
   AlbumDetailResponse,
   ArtistDetailResponse,
@@ -84,14 +89,7 @@ export function DetailView({
         description: `Listen to top songs, albums, and singles by ${artist.name} on Sonora.`,
         canonicalPath: `/artist/${encodeURIComponent(artist.id)}`,
         ogType: 'music.musician',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'MusicGroup',
-          name: artist.name,
-          url: `${SITE_URL}/artist/${encodeURIComponent(artist.id)}`,
-          image: artist.thumbnail || `${SITE_URL}/favicon.svg`,
-          description: artist.description || `Listen to ${artist.name} on Sonora.`,
-        },
+        schema: buildMusicGroupGraph(artist),
       });
     } else if (mode === 'album' && album) {
       const artistNames = album.artists.map((a) => a.name).join(', ') || 'Sonora';
@@ -100,19 +98,7 @@ export function DetailView({
         description: `Listen to ${album.title} by ${artistNames} on Sonora. Stream full album tracks and discover more music.`,
         canonicalPath: `/album/${encodeURIComponent(album.id)}`,
         ogType: 'music.album',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'MusicAlbum',
-          name: album.title,
-          url: `${SITE_URL}/album/${encodeURIComponent(album.id)}`,
-          image: album.thumbnail || `${SITE_URL}/favicon.svg`,
-          numTracks: album.tracks.length,
-          byArtist: album.artists.map((a) => ({
-            '@type': 'MusicGroup',
-            name: a.name,
-            ...(a.id ? { url: `${SITE_URL}/artist/${encodeURIComponent(a.id)}` } : {}),
-          })),
-        },
+        schema: buildMusicAlbumGraph(album),
       });
     } else if (mode === 'playlist' && playlist) {
       applyClientSeo({
@@ -120,14 +106,7 @@ export function DetailView({
         description: `Listen to the ${playlist.title} playlist on Sonora. Stream curated tracks and discover new music.`,
         canonicalPath: `/playlist/${encodeURIComponent(playlist.id)}`,
         ogType: 'music.playlist',
-        schema: {
-          '@context': 'https://schema.org',
-          '@type': 'MusicPlaylist',
-          name: playlist.title,
-          url: `${SITE_URL}/playlist/${encodeURIComponent(playlist.id)}`,
-          image: playlist.thumbnail || `${SITE_URL}/favicon.svg`,
-          numTracks: playlist.tracks.length,
-        },
+        schema: buildMusicPlaylistGraph(playlist),
       });
     }
   }, [mode, artist, album, playlist]);

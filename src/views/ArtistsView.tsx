@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ytMusicApi } from '../lib/api';
+import { applyClientSeo, buildCollectionPageGraph, mediaCardToSchemaItem } from '../lib/seo';
 import type { MediaCardItem, ViewRoute } from '../types/music';
 import { MediaCard } from '../components/MediaCard';
 
@@ -26,6 +27,21 @@ export function ArtistsView({ onNavigate }: ArtistsViewProps) {
   useEffect(() => {
     loadArtists();
   }, []);
+
+  useEffect(() => {
+    if (artists.length === 0) return;
+    applyClientSeo({
+      title: 'Artists - Explore Top Musicians | Sonora',
+      description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+      canonicalPath: '/artists',
+      schema: buildCollectionPageGraph({
+        name: 'Artists on Sonora',
+        description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+        path: '/artists',
+        items: artists.map(mediaCardToSchemaItem),
+      }),
+    });
+  }, [artists]);
 
   if (loading && artists.length === 0) {
     return (

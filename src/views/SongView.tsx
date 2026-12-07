@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Heart, ListPlus, Play } from 'lucide-react';
 import { ytMusicApi } from '../lib/api';
-import { applyClientSeo, SITE_URL } from '../lib/seo';
+import { applyClientSeo, buildMusicRecordingGraph } from '../lib/seo';
 import type { LyricsResponse, SongDetailResponse, TrackItem, UserPlaylist, ViewRoute } from '../types/music';
 import { Artwork } from '../components/Artwork';
 import { TrackRow } from '../components/TrackRow';
@@ -80,27 +80,7 @@ export function SongView({
       description: songDesc,
       canonicalPath: `/song/${encodeURIComponent(track.id)}`,
       ogType: 'music.song',
-      schema: {
-        '@context': 'https://schema.org',
-        '@type': 'MusicRecording',
-        name: track.title,
-        url: `${SITE_URL}/song/${encodeURIComponent(track.id)}`,
-        image: track.thumbnail || `${SITE_URL}/favicon.svg`,
-        byArtist: track.artists.map((a) => ({
-          '@type': 'MusicGroup',
-          name: a.name,
-          ...(a.id ? { url: `${SITE_URL}/artist/${encodeURIComponent(a.id)}` } : {}),
-        })),
-        ...(track.album?.name
-          ? {
-              inAlbum: {
-                '@type': 'MusicAlbum',
-                name: track.album.name,
-                ...(track.album.id ? { url: `${SITE_URL}/album/${encodeURIComponent(track.album.id)}` } : {}),
-              },
-            }
-          : {}),
-      },
+      schema: buildMusicRecordingGraph(track),
     });
   }, [data]);
 

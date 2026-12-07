@@ -31,7 +31,7 @@
     <link rel="describedby" type="text/markdown" href="https://sonora-8547.ai.studio/llms.txt" />
     <link rel="ai-catalog" type="application/json" href="https://sonora-8547.ai.studio/.well-known/ard.json" />
     <link rel="ard" type="application/json" href="https://sonora-8547.ai.studio/.well-known/ard.json" />
-    <script type="application/ld+json">
+    <script id="sonora-base-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
@@ -51,6 +51,8 @@
             "@id": "https://sonora-8547.ai.studio/#website",
             "name": "Sonora",
             "url": "https://sonora-8547.ai.studio/",
+            "description": "Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.",
+            "isAccessibleForFree": true,
             "publisher": {
               "@id": "https://sonora-8547.ai.studio/#organization"
             },
@@ -58,19 +60,6 @@
               "@type": "SearchAction",
               "target": "https://sonora-8547.ai.studio/?q={search_term_string}",
               "query-input": "required name=search_term_string"
-            }
-          },
-          {
-            "@type": "WebApplication",
-            "name": "Sonora",
-            "url": "https://sonora-8547.ai.studio/",
-            "applicationCategory": "MultimediaApplication",
-            "operatingSystem": "All",
-            "description": "Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.",
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "USD"
             }
           }
         ]
