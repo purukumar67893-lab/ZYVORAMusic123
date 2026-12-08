@@ -50,12 +50,31 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_TSX_DEV =
+  process.env.npm_lifecycle_event === 'dev' ||
+  process.execArgv.some((arg) => arg.includes('tsx'));
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  process.env.npm_lifecycle_event === 'start' ||
+  (!IS_TSX_DEV && fs.existsSync(path.resolve(__dirname, 'dist', 'index.html')));
 
 // Firebase & Firestore REST configuration (Starter-Tier safe: verifies user ID tokens via JWKS and writes as authenticated user)
-const firebaseConfigRaw = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, 'firebase-applet-config.json'), 'utf8')
-) as { projectId: string; firestoreDatabaseId?: string };
+function loadFirebaseConfig(): { projectId: string; firestoreDatabaseId?: string } {
+  const candidates = [
+    path.resolve(__dirname, 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return JSON.parse(fs.readFileSync(candidate, 'utf8')) as {
+        projectId: string;
+        firestoreDatabaseId?: string;
+      };
+    }
+  }
+  return { projectId: '', firestoreDatabaseId: '(default)' };
+}
+const firebaseConfigRaw = loadFirebaseConfig();
 
 const FIREBASE_PROJECT_ID = firebaseConfigRaw.projectId;
 const FIRESTORE_DATABASE_ID = firebaseConfigRaw.firestoreDatabaseId || '(default)';
@@ -2487,6 +2506,9 @@ async function createApp() {
     const prodLlms = path.resolve(__dirname, 'dist', 'llms.txt');
     const publicLlms = path.resolve(__dirname, 'public', 'llms.txt');
     const filePath = fs.existsSync(prodLlms) ? prodLlms : publicLlms;
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).end();
+    }
     res.status(200);
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -2499,6 +2521,9 @@ async function createApp() {
     const prodArd = path.resolve(__dirname, 'dist', '.well-known', 'ard.json');
     const publicArd = path.resolve(__dirname, 'public', '.well-known', 'ard.json');
     const filePath = fs.existsSync(prodArd) ? prodArd : publicArd;
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).end();
+    }
     res.status(200);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -3140,8 +3165,11 @@ async function createApp() {
 
     app.get('*', (req, res) => {
       try {
-        if (!cachedDistHtml) {
+        if (!cachedDistHtml && fs.existsSync(distIndexHtmlPath)) {
           cachedDistHtml = fs.readFileSync(distIndexHtmlPath, 'utf8');
+        }
+        if (!cachedDistHtml) {
+          return res.status(503).send('Application build is unavailable.');
         }
         const html = applyRouteSeoToHtml(cachedDistHtml, req.path);
         const etag = `"${crypto.createHash('sha256').update(html).digest('hex').slice(0, 16)}"`;
@@ -3154,8 +3182,11 @@ async function createApp() {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.send(html);
       } catch {
-        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
-        return res.sendFile(distIndexHtmlPath);
+        if (fs.existsSync(distIndexHtmlPath)) {
+          res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          return res.sendFile(distIndexHtmlPath);
+        }
+        return res.status(500).send('Unable to load application.');
       }
     });
   }
@@ -3163,6 +3194,14 @@ async function createApp() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`ZYVCRAMusic server listening on http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = () => {
+    httpServer.close(() => {
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 createApp().catch((err) => {
