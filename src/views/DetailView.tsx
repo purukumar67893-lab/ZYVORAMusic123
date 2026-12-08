@@ -85,25 +85,25 @@ export function DetailView({
   useEffect(() => {
     if (mode === 'artist' && artist) {
       applyClientSeo({
-        title: `${artist.name} | Sonora`,
-        description: `Listen to top songs, albums, and singles by ${artist.name} on Sonora.`,
+        title: `${artist.name} | ZYVCRAMusic`,
+        description: `Listen to top songs, albums, and singles by ${artist.name} on ZYVCRAMusic.`,
         canonicalPath: `/artist/${encodeURIComponent(artist.id)}`,
         ogType: 'music.musician',
         schema: buildMusicGroupGraph(artist),
       });
     } else if (mode === 'album' && album) {
-      const artistNames = album.artists.map((a) => a.name).join(', ') || 'Sonora';
+      const artistNames = album.artists.map((a) => a.name).join(', ') || 'ZYVCRAMusic';
       applyClientSeo({
-        title: `${album.title} - ${artistNames} | Sonora`,
-        description: `Listen to ${album.title} by ${artistNames} on Sonora. Stream full album tracks and discover more music.`,
+        title: `${album.title} - ${artistNames} | ZYVCRAMusic`,
+        description: `Listen to ${album.title} by ${artistNames} on ZYVCRAMusic. Stream full album tracks and discover more music.`,
         canonicalPath: `/album/${encodeURIComponent(album.id)}`,
         ogType: 'music.album',
         schema: buildMusicAlbumGraph(album),
       });
     } else if (mode === 'playlist' && playlist) {
       applyClientSeo({
-        title: `${playlist.title} | Sonora`,
-        description: `Listen to the ${playlist.title} playlist on Sonora. Stream curated tracks and discover new music.`,
+        title: `${playlist.title} | ZYVCRAMusic`,
+        description: `Listen to the ${playlist.title} playlist on ZYVCRAMusic. Stream curated tracks and discover new music.`,
         canonicalPath: `/playlist/${encodeURIComponent(playlist.id)}`,
         ogType: 'music.playlist',
         schema: buildMusicPlaylistGraph(playlist),

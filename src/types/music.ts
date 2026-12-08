@@ -48,6 +48,7 @@ export interface ShelfSection {
 
 export interface HomeFeedResponse {
   sections: ShelfSection[];
+  updatedDate?: string;
 }
 
 export interface ExploreResponse {
@@ -55,6 +56,7 @@ export interface ExploreResponse {
   trending: TrackItem[];
   moods: MoodCategory[];
   sections: ShelfSection[];
+  updatedDate?: string;
 }
 
 export interface MoodDetailResponse {

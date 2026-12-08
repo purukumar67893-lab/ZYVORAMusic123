@@ -213,7 +213,7 @@ export function SearchView({
                       ? data.topResult.subtitle
                       : isTrackItem(data.topResult)
                         ? data.topResult.artists.map((a) => a.name).join(', ')
-                        : 'Sonora'}
+                        : 'ZYVCRAMusic'}
                   </div>
                 </div>
                 <div
@@ -327,7 +327,7 @@ export function SearchView({
             data.artists.length === 0 &&
             data.playlists.length === 0 && (
               <div className="py-16 text-center text-sm text-zinc-400">
-                No matches found on Sonora for “{query}”.
+                No matches found on ZYVCRAMusic for “{query}”.
               </div>
             )}
         </div>

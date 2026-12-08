@@ -245,7 +245,7 @@ export function YouTubeAudioEngine({
           key={videoId}
           ref={iframeRef}
           tabIndex={showVideoFrame ? undefined : -1}
-          title={trackTitle ? `${trackTitle} audio player` : 'Sonora audio player'}
+          title={trackTitle ? `${trackTitle} audio player` : 'ZYVCRAMusic audio player'}
           src={embedSrc}
           onLoad={() => {
             playerReadyRef.current = true;

@@ -89,6 +89,14 @@ export const TopBar = memo(function TopBar({
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
+        <img
+          src="/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png"
+          alt="ZYVCRAMusic logo"
+          width={32}
+          height={32}
+          className="lg:hidden w-8 h-8 rounded-lg object-cover shrink-0 bg-[#141418] ring-1 ring-white/10"
+        />
+
         {canGoBack && (
           <button
             type="button"
@@ -105,13 +113,13 @@ export const TopBar = memo(function TopBar({
         </span>
       </div>
 
-      {/* Zone 2: Live Sonora Search (with Declarative WebMCP tool annotations) */}
+      {/* Zone 2: Live ZYVCRAMusic Search (with Declarative WebMCP tool annotations) */}
       <div ref={containerRef} className="relative flex-1 max-w-xl">
         <form
           role="search"
-          aria-label="Search Sonora music catalog"
+          aria-label="Search ZYVCRAMusic music catalog"
           toolname="search_music"
-          tooldescription="Search Sonora for songs, music videos, albums, artists, and playlists."
+          tooldescription="Search ZYVCRAMusic for songs, music videos, albums, artists, and playlists."
           onSubmit={(e) => {
             e.preventDefault();
             submitQuery(input);
@@ -130,7 +138,7 @@ export const TopBar = memo(function TopBar({
             aria-autocomplete="list"
             aria-expanded={suggestionsOpen}
             aria-controls="sonora-search-suggestions"
-            aria-label="Search songs, albums, artists, playlists on Sonora"
+            aria-label="Search songs, albums, artists, playlists on ZYVCRAMusic"
             toolparamdescription="Search query such as a song title, artist name, album, or genre."
             value={input}
             onFocus={() => setShowDropdown(true)}
@@ -143,7 +151,7 @@ export const TopBar = memo(function TopBar({
               setInput(e.target.value);
               setShowDropdown(true);
             }}
-            placeholder="Search songs, albums, artists, playlists on Sonora..."
+            placeholder="Search songs, albums, artists, playlists on ZYVCRAMusic..."
             className="w-full h-10 pl-10 pr-9 rounded-lg bg-[#141418] border border-white/[0.09] text-sm text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#FF4D6D] transition-colors"
           />
           {input && (

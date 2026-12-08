@@ -1,10 +1,10 @@
-# Sonora
+# ZYVCRAMusic
 
-> Sonora is a music streaming and discovery web application where listeners can search songs, explore trending charts, browse albums and artists, view lyrics, and manage personal playlists.
+> ZYVCRAMusic is a music streaming and discovery web application where listeners can search songs, explore trending charts, browse albums and artists, view lyrics, and manage personal playlists.
 
 Base URL: https://sonora-8547.ai.studio/
 
-Sonora streams public music videos and audio tracks through an embedded player. All public discovery pages support direct URL routing without requiring user authentication. Personal liked songs and custom playlists are stored locally in the listener's browser, while optional Google sign-in unlocks daily AI curation credits in AI Studio. Sonora does not provide unauthorized audio file downloads and does not expose private account credentials or API keys.
+ZYVCRAMusic streams public music videos and audio tracks through an embedded player. All public discovery pages support direct URL routing without requiring user authentication. Personal liked songs and custom playlists are stored locally in the listener's browser, while optional Google sign-in unlocks daily AI curation credits in AI Studio. ZYVCRAMusic does not provide unauthorized audio file downloads and does not expose private account credentials or API keys.
 
 ## Core Pages
 
@@ -27,5 +27,5 @@ Sonora streams public music videos and audio tracks through an embedded player. 
 
 ## Machine-Readable Discovery
 
-- [ARD Manifest](https://sonora-8547.ai.studio/.well-known/ard.json): Agentic Resource Discovery (ARD) catalog describing Sonora public discovery guides and WebMCP client capabilities.
-- [XML Sitemap](https://sonora-8547.ai.studio/sitemap.xml): Search engine sitemap listing Sonora indexable catalog routes.
+- [ARD Manifest](https://sonora-8547.ai.studio/.well-known/ard.json): Agentic Resource Discovery (ARD) catalog describing ZYVCRAMusic public discovery guides and WebMCP client capabilities.
+- [XML Sitemap](https://sonora-8547.ai.studio/sitemap.xml): Search engine sitemap listing ZYVCRAMusic indexable catalog routes.

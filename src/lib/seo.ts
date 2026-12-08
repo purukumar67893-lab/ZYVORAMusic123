@@ -13,23 +13,23 @@ export const WEBSITE_ID = `${SITE_URL}/#website`;
 export const BASE_ORGANIZATION_SCHEMA: Record<string, unknown> = {
   '@type': 'Organization',
   '@id': ORG_ID,
-  name: 'Sonora',
+  name: 'ZYVCRAMusic',
   url: `${SITE_URL}/`,
   logo: {
     '@type': 'ImageObject',
-    url: `${SITE_URL}/favicon.svg`,
+    url: `${SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
   },
   description:
-    'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+    'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
 };
 
 export const BASE_WEBSITE_SCHEMA: Record<string, unknown> = {
   '@type': 'WebSite',
   '@id': WEBSITE_ID,
-  name: 'Sonora',
+  name: 'ZYVCRAMusic',
   url: `${SITE_URL}/`,
   description:
-    'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+    'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
   isAccessibleForFree: true,
   publisher: {
     '@id': ORG_ID,
@@ -123,7 +123,7 @@ export function buildMusicRecordingGraph(track: TrackItem): Record<string, unkno
     name: track.title,
     url: songUrl,
     mainEntityOfPage: songUrl,
-    image: track.thumbnail || `${SITE_URL}/favicon.svg`,
+    image: track.thumbnail || `${SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
     isAccessibleForFree: true,
     ...(isoDuration ? { duration: isoDuration } : {}),
     ...(track.artists.length > 0
@@ -150,7 +150,7 @@ export function buildMusicRecordingGraph(track: TrackItem): Record<string, unkno
     '@type': 'WebPage',
     '@id': `${songUrl}#webpage`,
     url: songUrl,
-    name: `${track.title} - ${track.artists.map((a) => a.name).join(', ') || 'Sonora'} | Sonora`,
+    name: `${track.title} - ${track.artists.map((a) => a.name).join(', ') || 'ZYVCRAMusic'} | ZYVCRAMusic`,
     isAccessibleForFree: true,
     isPartOf: { '@id': WEBSITE_ID },
     mainEntity: { '@id': `${songUrl}#recording` },
@@ -171,7 +171,7 @@ export function buildMusicAlbumGraph(album: AlbumDetailResponse): Record<string,
     name: album.title,
     url: albumUrl,
     mainEntityOfPage: albumUrl,
-    image: album.thumbnail || `${SITE_URL}/favicon.svg`,
+    image: album.thumbnail || `${SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
     numTracks: album.tracks.length,
     isAccessibleForFree: true,
     ...(album.description ? { description: album.description } : {}),
@@ -203,7 +203,7 @@ export function buildMusicAlbumGraph(album: AlbumDetailResponse): Record<string,
     '@type': 'WebPage',
     '@id': `${albumUrl}#webpage`,
     url: albumUrl,
-    name: `${album.title} - ${album.artists.map((a) => a.name).join(', ') || 'Sonora'} | Sonora`,
+    name: `${album.title} - ${album.artists.map((a) => a.name).join(', ') || 'ZYVCRAMusic'} | ZYVCRAMusic`,
     isAccessibleForFree: true,
     isPartOf: { '@id': WEBSITE_ID },
     mainEntity: { '@id': `${albumUrl}#album` },
@@ -224,8 +224,8 @@ export function buildMusicGroupGraph(artist: ArtistDetailResponse): Record<strin
     name: artist.name,
     url: artistUrl,
     mainEntityOfPage: artistUrl,
-    image: artist.thumbnail || `${SITE_URL}/favicon.svg`,
-    description: artist.description || `Listen to ${artist.name} on Sonora.`,
+    image: artist.thumbnail || `${SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
+    description: artist.description || `Listen to ${artist.name} on ZYVCRAMusic.`,
     ...(artist.topSongs.length > 0
       ? {
           track: artist.topSongs.slice(0, 10).map((t) => {
@@ -254,7 +254,7 @@ export function buildMusicGroupGraph(artist: ArtistDetailResponse): Record<strin
     '@type': 'ProfilePage',
     '@id': `${artistUrl}#webpage`,
     url: artistUrl,
-    name: `${artist.name} | Sonora`,
+    name: `${artist.name} | ZYVCRAMusic`,
     isAccessibleForFree: true,
     isPartOf: { '@id': WEBSITE_ID },
     mainEntity: { '@id': `${artistUrl}#artist` },
@@ -275,7 +275,7 @@ export function buildMusicPlaylistGraph(playlist: PlaylistDetailResponse): Recor
     name: playlist.title,
     url: playlistUrl,
     mainEntityOfPage: playlistUrl,
-    image: playlist.thumbnail || `${SITE_URL}/favicon.svg`,
+    image: playlist.thumbnail || `${SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
     numTracks: playlist.tracks.length,
     isAccessibleForFree: true,
     ...(playlist.description ? { description: playlist.description } : {}),
@@ -306,7 +306,7 @@ export function buildMusicPlaylistGraph(playlist: PlaylistDetailResponse): Recor
     '@type': 'WebPage',
     '@id': `${playlistUrl}#webpage`,
     url: playlistUrl,
-    name: `${playlist.title} | Sonora`,
+    name: `${playlist.title} | ZYVCRAMusic`,
     isAccessibleForFree: true,
     isPartOf: { '@id': WEBSITE_ID },
     mainEntity: { '@id': `${playlistUrl}#playlist` },
@@ -373,6 +373,50 @@ function setMetaAttr(selector: string, attr: 'name' | 'property', key: string, c
   el.setAttribute('content', content);
 }
 
+interface JsonLdTrustedPolicy {
+  createScript: (input: string) => unknown;
+}
+
+function getJsonLdTrustedPolicy(): JsonLdTrustedPolicy | null {
+  if (typeof window === 'undefined' || !('trustedTypes' in window)) {
+    return null;
+  }
+
+  const win = window as unknown as {
+    __sonoraJsonLdPolicy?: JsonLdTrustedPolicy | null;
+    trustedTypes?: {
+      createPolicy: (
+        name: string,
+        rules: { createScript: (input: string) => string }
+      ) => JsonLdTrustedPolicy;
+    };
+  };
+
+  if (win.__sonoraJsonLdPolicy !== undefined) {
+    return win.__sonoraJsonLdPolicy;
+  }
+
+  const tt = win.trustedTypes;
+  if (!tt) {
+    win.__sonoraJsonLdPolicy = null;
+    return null;
+  }
+
+  try {
+    win.__sonoraJsonLdPolicy = tt.createPolicy('sonoraui', {
+      createScript: (input: string) => {
+        // Validate strict JSON so this policy can never wrap executable JavaScript
+        JSON.parse(input);
+        return input.replace(/</g, '\\u003c');
+      },
+    });
+  } catch {
+    win.__sonoraJsonLdPolicy = null;
+  }
+
+  return win.__sonoraJsonLdPolicy;
+}
+
 export function applyClientSeo({
   title,
   description,
@@ -388,7 +432,7 @@ export function applyClientSeo({
   setMetaAttr('meta[name="description"]', 'name', 'description', description);
   setMetaAttr('meta[name="robots"]', 'name', 'robots', robots);
   setMetaAttr('meta[property="og:type"]', 'property', 'og:type', ogType);
-  setMetaAttr('meta[property="og:site_name"]', 'property', 'og:site_name', 'Sonora');
+  setMetaAttr('meta[property="og:site_name"]', 'property', 'og:site_name', 'ZYVCRAMusic');
   setMetaAttr('meta[property="og:title"]', 'property', 'og:title', title);
   setMetaAttr(
     'meta[property="og:description"]',
@@ -430,18 +474,27 @@ export function applyClientSeo({
   const targetSchema = schema === undefined ? buildHomeGraph() : schema;
 
   if (targetSchema) {
-    const scriptEl =
-      baseSchemaEl instanceof HTMLScriptElement
-        ? baseSchemaEl
-        : (() => {
-            const s = document.createElement('script');
-            s.type = 'application/ld+json';
-            s.id = 'sonora-base-jsonld';
-            document.head.appendChild(s);
-            return s;
-          })();
-    scriptEl.id = 'sonora-base-jsonld';
-    scriptEl.textContent = JSON.stringify(targetSchema);
+    try {
+      const scriptEl =
+        baseSchemaEl instanceof HTMLScriptElement
+          ? baseSchemaEl
+          : (() => {
+              const s = document.createElement('script');
+              s.type = 'application/ld+json';
+              s.id = 'sonora-base-jsonld';
+              document.head.appendChild(s);
+              return s;
+            })();
+      scriptEl.id = 'sonora-base-jsonld';
+      scriptEl.type = 'application/ld+json';
+      const serialized = JSON.stringify(targetSchema).replace(/</g, '\\u003c');
+      if (scriptEl.textContent !== serialized) {
+        const policy = getJsonLdTrustedPolicy();
+        scriptEl.textContent = (policy ? policy.createScript(serialized) : serialized) as string;
+      }
+    } catch {
+      // Never allow structured data DOM updates to break playback or rendering
+    }
   } else if (baseSchemaEl) {
     baseSchemaEl.remove();
   }

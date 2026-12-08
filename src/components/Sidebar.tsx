@@ -65,27 +65,27 @@ export const Sidebar = memo(function Sidebar({
   const renderContent = (scope: 'desktop' | 'mobile') => (
     <div className="flex flex-col h-full bg-[#0E0E12] border-r border-white/[0.08] w-[240px] select-none">
       {/* Brand Wordmark */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.06] shrink-0">
+      <div className="h-16 px-4 flex items-center justify-between border-b border-white/[0.06] shrink-0">
         <a
           href="/"
-          aria-label="Sonora home"
+          aria-label="ZYVCRAMusic home"
           onClick={(e) => {
             if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
               e.preventDefault();
               handleNav({ view: 'home' });
             }
           }}
-          className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D6D] rounded-md"
+          className="flex items-center gap-2.5 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D6D] rounded-md"
         >
           <img
-            src="/favicon.svg"
-            alt="Sonora logo"
-            width={28}
-            height={28}
-            className="w-7 h-7 rounded-lg shrink-0"
+            src="/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png"
+            alt="ZYVCRAMusic logo"
+            width={40}
+            height={40}
+            className="w-10 h-10 rounded-xl object-cover shrink-0 bg-[#141418] ring-1 ring-white/10"
           />
-          <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
-            Sonora
+          <span className="font-display text-[17px] font-bold tracking-tight text-white whitespace-nowrap truncate">
+            ZYVCRAMusic
           </span>
         </a>
 

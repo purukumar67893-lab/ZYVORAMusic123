@@ -132,7 +132,7 @@ export function HomeView({
   if (error && !data) {
     return (
       <div className="py-20 text-center space-y-4">
-        <h1 className="font-display text-xl font-semibold text-zinc-200">Unable to reach Sonora</h1>
+        <h1 className="font-display text-xl font-semibold text-zinc-200">Unable to reach ZYVCRAMusic</h1>
         <p className="text-sm text-zinc-400">{error}</p>
         <button
           type="button"
@@ -150,7 +150,7 @@ export function HomeView({
 
   return (
     <div className="space-y-8 pb-8">
-      <h1 className="sr-only">Sonora - Discover and Listen to Music</h1>
+      <h1 className="sr-only">ZYVCRAMusic - Discover and Listen to Music</h1>
 
       {/* Interactive Genre & Phonk Filter Bar */}
       <div
@@ -199,7 +199,7 @@ export function HomeView({
                       {genreFeed.title} Tracks
                     </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      Live songs from Sonora · Auto-queues endless radio
+                      Live songs from ZYVCRAMusic · Auto-queues endless radio
                     </p>
                   </div>
                   <button
@@ -279,8 +279,7 @@ export function HomeView({
         /* Default For You Feed (including Phonk & Drift Beats + Quick Picks + Releases + Trending) */
         sections.map((section, idx) => {
           if (section.kind === 'tracks' && section.tracks && section.tracks.length > 0) {
-            const isQuickPicks = idx === 0;
-            const displayTracks = isQuickPicks ? section.tracks.slice(0, 12) : section.tracks.slice(0, 14);
+            const displayTracks = section.tracks.slice(0, 14);
 
             const headingId = `section-home-${idx}`;
             return (
@@ -291,7 +290,7 @@ export function HomeView({
                       {section.title}
                     </h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      {isQuickPicks ? 'Start endless radio from any song' : 'Live from Sonora'}
+                      Live from ZYVCRAMusic
                     </p>
                   </div>
 

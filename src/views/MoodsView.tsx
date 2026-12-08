@@ -68,7 +68,7 @@ export function MoodsView({
           <h1 className="font-display text-2xl md:text-3xl font-bold text-white">
             {detail?.title || selectedMood.title}
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">Curated Sonora playlists and stations.</p>
+          <p className="text-sm text-zinc-400 mt-1">Curated ZYVCRAMusic playlists and stations.</p>
         </div>
 
         {loading && (
@@ -113,7 +113,7 @@ export function MoodsView({
           Moods &amp; Genres
         </h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Select a mood or genre to browse curated Sonora playlists.
+          Select a mood or genre to browse curated ZYVCRAMusic playlists.
         </p>
       </div>
 

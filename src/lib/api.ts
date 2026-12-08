@@ -33,11 +33,24 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export function getLocalDateKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export const ytMusicApi = {
-  getHome: () => fetchJson<HomeFeedResponse>('/api/ytmusic/home'),
+  getHome: (dateKey = getLocalDateKey(), refresh = false) =>
+    fetchJson<HomeFeedResponse>(
+      `/api/ytmusic/home?date=${encodeURIComponent(dateKey)}${refresh ? '&refresh=1' : ''}`
+    ),
   getGenre: (slug: string) =>
     fetchJson<GenreFeedResponse>(`/api/ytmusic/genre/${encodeURIComponent(slug)}`),
-  getExplore: () => fetchJson<ExploreResponse>('/api/ytmusic/explore'),
+  getExplore: (dateKey = getLocalDateKey(), refresh = false) =>
+    fetchJson<ExploreResponse>(
+      `/api/ytmusic/explore?date=${encodeURIComponent(dateKey)}${refresh ? '&refresh=1' : ''}`
+    ),
   getMood: (browseId: string, params: string) =>
     fetchJson<MoodDetailResponse>(
       `/api/ytmusic/mood?browseId=${encodeURIComponent(browseId)}&params=${encodeURIComponent(params)}`

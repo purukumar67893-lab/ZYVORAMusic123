@@ -42,7 +42,7 @@ export const MediaCard = memo(function MediaCard({ item, onNavigate, onPlayTrack
       onPlayTrack({
         id: item.id,
         title: item.title,
-        artists: item.artists || [{ name: item.subtitle || 'Sonora' }],
+        artists: item.artists || [{ name: item.subtitle || 'ZYVCRAMusic' }],
         thumbnail: item.thumbnail,
         itemType: item.itemType === 'video' ? 'video' : 'song',
       });

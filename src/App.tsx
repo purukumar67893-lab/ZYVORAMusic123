@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ytMusicApi, aiStudioApi } from './lib/api';
+import { ytMusicApi, aiStudioApi, getLocalDateKey } from './lib/api';
 import { playbackClock } from './lib/playbackClock';
 import {
   applyClientSeo,
@@ -214,31 +214,116 @@ export default function App() {
   const [exploreLoading, setExploreLoading] = useState(false);
   const [exploreError, setExploreError] = useState<string | null>(null);
   const exploreStartedRef = useRef(false);
+  const hasHomeDataRef = useRef(false);
+  const hasExploreDataRef = useRef(false);
+  const lastHomeMetaRef = useRef<{ dateKey: string; fetchedAt: number } | null>(null);
+  const lastExploreMetaRef = useRef<{ dateKey: string; fetchedAt: number } | null>(null);
 
-  const loadHome = useCallback(() => {
-    setHomeLoading(true);
+  const loadHome = useCallback((force = false) => {
+    const dateKey = getLocalDateKey();
+    if (!hasHomeDataRef.current) {
+      setHomeLoading(true);
+    }
     setHomeError(null);
     ytMusicApi
-      .getHome()
-      .then((res) => setHomeData(res))
+      .getHome(dateKey, force)
+      .then((res) => {
+        hasHomeDataRef.current = true;
+        lastHomeMetaRef.current = { dateKey: res.updatedDate || dateKey, fetchedAt: Date.now() };
+        setHomeData(res);
+      })
       .catch((err) => setHomeError(err instanceof Error ? err.message : 'Failed to load Home'))
       .finally(() => setHomeLoading(false));
   }, []);
 
-  const loadExplore = useCallback(() => {
+  const loadExplore = useCallback((force = false) => {
     exploreStartedRef.current = true;
-    setExploreLoading(true);
+    const dateKey = getLocalDateKey();
+    if (!hasExploreDataRef.current) {
+      setExploreLoading(true);
+    }
     setExploreError(null);
     ytMusicApi
-      .getExplore()
-      .then((res) => setExploreData(res))
+      .getExplore(dateKey, force)
+      .then((res) => {
+        hasExploreDataRef.current = true;
+        lastExploreMetaRef.current = { dateKey: res.updatedDate || dateKey, fetchedAt: Date.now() };
+        setExploreData(res);
+      })
       .catch((err) => setExploreError(err instanceof Error ? err.message : 'Failed to load Explore'))
       .finally(() => setExploreLoading(false));
   }, []);
 
+  const retryHome = useCallback(() => loadHome(true), [loadHome]);
+  const retryExplore = useCallback(() => loadExplore(true), [loadExplore]);
+
   useEffect(() => {
     loadHome();
   }, [loadHome]);
+
+  useEffect(() => {
+    const FEED_STALE_MS = 15 * 60 * 1000;
+
+    const refreshFeedsIfNeeded = (forceOnDayChange = true) => {
+      const todayKey = getLocalDateKey();
+      const now = Date.now();
+      const homeMeta = lastHomeMetaRef.current;
+      const homeDayChanged = !homeMeta || homeMeta.dateKey !== todayKey;
+      const homeStale = !homeMeta || now - homeMeta.fetchedAt > FEED_STALE_MS;
+
+      if (homeDayChanged || homeStale) {
+        loadHome(forceOnDayChange && homeDayChanged);
+      }
+
+      if (exploreStartedRef.current) {
+        const expMeta = lastExploreMetaRef.current;
+        const expDayChanged = !expMeta || expMeta.dateKey !== todayKey;
+        const expStale = !expMeta || now - expMeta.fetchedAt > FEED_STALE_MS;
+        if (expDayChanged || expStale) {
+          loadExplore(forceOnDayChange && expDayChanged);
+        }
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshFeedsIfNeeded(true);
+      }
+    };
+    const handleFocus = () => {
+      refreshFeedsIfNeeded(true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+
+    let midnightTimer: number | undefined;
+    const scheduleMidnightRefresh = () => {
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        2
+      );
+      const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
+      midnightTimer = window.setTimeout(() => {
+        refreshFeedsIfNeeded(true);
+        scheduleMidnightRefresh();
+      }, delayMs);
+    };
+    scheduleMidnightRefresh();
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      if (midnightTimer !== undefined) {
+        window.clearTimeout(midnightTimer);
+      }
+    };
+  }, [loadHome, loadExplore]);
 
   useEffect(() => {
     const needsExploreNow =
@@ -1016,8 +1101,8 @@ export default function App() {
 
     if (route.view === 'song' || route.view === 'album' || route.view === 'artist' || route.view === 'playlist') {
       applyClientSeo({
-        title: `${pageTitle} | Sonora`,
-        description: 'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+        title: `${pageTitle} | ZYVCRAMusic`,
+        description: 'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
         canonicalPath: currentPath,
         schema: buildHomeGraph(),
       });
@@ -1047,102 +1132,102 @@ export default function App() {
       { title: string; description: string; ogDescription?: string; robots?: string; schema: Record<string, unknown> | null }
     > = {
       home: {
-        title: 'Sonora - Discover and Listen to Music',
+        title: 'ZYVCRAMusic - Discover and Listen to Music',
         description:
-          'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
-        ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
+          'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+        ogDescription: 'Discover songs, albums, artists and playlists on ZYVCRAMusic.',
         schema: buildHomeGraph(),
       },
       songs: {
-        title: 'Songs - Listen to Top Tracks | Sonora',
+        title: 'Songs - Listen to Top Tracks | ZYVCRAMusic',
         description:
-          'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+          'Stream trending songs and popular music tracks on ZYVCRAMusic. Listen instantly and build your playlists.',
         schema: buildCollectionPageGraph({
-          name: 'Songs on Sonora',
-          description: 'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+          name: 'Songs on ZYVCRAMusic',
+          description: 'Stream trending songs and popular music tracks on ZYVCRAMusic. Listen instantly and build your playlists.',
           path: '/songs',
           items: homeTracks.map(trackToSchemaItem),
         }),
       },
       albums: {
-        title: 'Albums - Discover New Music Releases | Sonora',
+        title: 'Albums - Discover New Music Releases | ZYVCRAMusic',
         description:
-          'Browse new album releases, singles, and complete tracklists on Sonora.',
+          'Browse new album releases, singles, and complete tracklists on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Albums on Sonora',
-          description: 'Browse new album releases, singles, and complete tracklists on Sonora.',
+          name: 'Albums on ZYVCRAMusic',
+          description: 'Browse new album releases, singles, and complete tracklists on ZYVCRAMusic.',
           path: '/albums',
           items: albumCards.map(mediaCardToSchemaItem),
         }),
       },
       artists: {
-        title: 'Artists - Explore Top Musicians | Sonora',
+        title: 'Artists - Explore Top Musicians | ZYVCRAMusic',
         description:
-          'Discover popular artists, top songs, albums, and discographies on Sonora.',
+          'Discover popular artists, top songs, albums, and discographies on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Artists on Sonora',
-          description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+          name: 'Artists on ZYVCRAMusic',
+          description: 'Discover popular artists, top songs, albums, and discographies on ZYVCRAMusic.',
           path: '/artists',
         }),
       },
       playlists: {
-        title: 'Playlists - Curated Moods & Mixes | Sonora',
+        title: 'Playlists - Curated Moods & Mixes | ZYVCRAMusic',
         description:
-          'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+          'Explore curated playlists, moods, workout mixes, and radio stations on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Playlists on Sonora',
-          description: 'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+          name: 'Playlists on ZYVCRAMusic',
+          description: 'Explore curated playlists, moods, workout mixes, and radio stations on ZYVCRAMusic.',
           path: '/playlists',
           items: playlistCards.map(mediaCardToSchemaItem),
         }),
       },
       explore: {
-        title: 'Explore Music, Albums & Genres | Sonora',
+        title: 'Explore Music, Albums & Genres | ZYVCRAMusic',
         description:
-          'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+          'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Explore Music on Sonora',
-          description: 'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+          name: 'Explore Music on ZYVCRAMusic',
+          description: 'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
           path: '/explore',
           items: (exploreData?.newReleases || []).slice(0, 12).map(mediaCardToSchemaItem),
         }),
       },
       charts: {
-        title: 'Trending Music Charts & Top Songs | Sonora',
+        title: 'Trending Music Charts & Top Songs | ZYVCRAMusic',
         description:
-          'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+          'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Trending Music Charts on Sonora',
-          description: 'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+          name: 'Trending Music Charts on ZYVCRAMusic',
+          description: 'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
           path: '/charts',
           items: trendingTracks.map(trackToSchemaItem),
         }),
       },
       moods: {
-        title: 'Moods, Genres & Curated Radio Mixes | Sonora',
+        title: 'Moods, Genres & Curated Radio Mixes | ZYVCRAMusic',
         description:
-          'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+          'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
         schema: buildCollectionPageGraph({
-          name: 'Moods & Genres on Sonora',
-          description: 'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+          name: 'Moods & Genres on ZYVCRAMusic',
+          description: 'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
           path: '/moods',
         }),
       },
       'ai-studio': {
-        title: 'AI Music Studio & Lyrics Generator | Sonora',
+        title: 'AI Music Studio & Lyrics Generator | ZYVCRAMusic',
         description:
-          'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
+          'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
         schema: buildHomeGraph(),
       },
       library: {
-        title: 'Your Music Library | Sonora',
-        description: 'Access your liked songs, listening history, and custom playlists on Sonora.',
+        title: 'Your Music Library | ZYVCRAMusic',
+        description: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
         robots: 'noindex, follow',
         schema: null,
       },
       search: {
-        title: `${pageTitle} | Sonora`,
-        description: 'Search songs, albums, artists, and playlists on Sonora.',
+        title: `${pageTitle} | ZYVCRAMusic`,
+        description: 'Search songs, albums, artists, and playlists on ZYVCRAMusic.',
         robots: 'noindex, follow',
         schema: null,
       },
@@ -1202,7 +1287,7 @@ export default function App() {
                     data={homeData}
                     loading={homeLoading}
                     error={homeError}
-                    onRetry={loadHome}
+                    onRetry={retryHome}
                     currentTrack={currentTrack}
                     isPlaying={isPlaying}
                     likedIds={likedIds}
@@ -1223,7 +1308,7 @@ export default function App() {
                         data={exploreData}
                         loading={exploreLoading}
                         error={exploreError}
-                        onRetry={loadExplore}
+                        onRetry={retryExplore}
                         currentTrack={currentTrack}
                         isPlaying={isPlaying}
                         likedIds={likedIds}
@@ -1243,7 +1328,7 @@ export default function App() {
                         data={exploreData}
                         loading={exploreLoading}
                         error={exploreError}
-                        onRetry={loadExplore}
+                        onRetry={retryExplore}
                         currentTrack={currentTrack}
                         isPlaying={isPlaying}
                         likedIds={likedIds}

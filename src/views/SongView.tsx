@@ -71,9 +71,9 @@ export function SongView({
   useEffect(() => {
     if (!data?.track) return;
     const track = data.track;
-    const artistNames = track.artists.map((a) => a.name).join(', ') || 'Sonora';
-    const songTitle = `${track.title} - ${artistNames} | Sonora`;
-    const songDesc = `Listen to ${track.title} by ${artistNames} on Sonora. Explore the album and discover more music.`;
+    const artistNames = track.artists.map((a) => a.name).join(', ') || 'ZYVCRAMusic';
+    const songTitle = `${track.title} - ${artistNames} | ZYVCRAMusic`;
+    const songDesc = `Listen to ${track.title} by ${artistNames} on ZYVCRAMusic. Explore the album and discover more music.`;
 
     applyClientSeo({
       title: songTitle,

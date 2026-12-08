@@ -117,7 +117,7 @@ async function verifyFirebaseBearer(req: express.Request): Promise<Authenticated
     const email = typeof payload.email === 'string' ? payload.email : '';
     const emailVerified = payload.email_verified === true;
     const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
-    const name = (rawName || email.split('@')[0] || 'Sonora Listener').slice(0, 120);
+    const name = (rawName || email.split('@')[0] || 'ZYVCRAMusic Listener').slice(0, 120);
 
     if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
       throw Object.assign(new Error('Invalid account identifier.'), { status: 401 });
@@ -500,7 +500,7 @@ async function syncUserProfileAndUsage(authUser: AuthenticatedUser): Promise<{
   };
 }
 
-// Simple TTL Cache for live Sonora API responses
+// Simple TTL Cache for live ZYVCRAMusic API responses
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -723,7 +723,7 @@ function extractArtists(item: Record<string, unknown>): ArtistRef[] {
     }
   }
 
-  return [{ name: 'Sonora' }];
+  return [{ name: 'ZYVCRAMusic' }];
 }
 
 function normalizeTrack(raw: unknown, fallbackThumb = '', fallbackAlbum?: { id?: string; name: string }): TrackItem | null {
@@ -1126,17 +1126,22 @@ async function createApp() {
 
   app.use('/api/ytmusic', (req, res, next) => {
     if (req.method === 'GET') {
-      const shortTtl =
-        req.path.startsWith('/suggestions') ||
-        req.path.startsWith('/search') ||
-        req.path.startsWith('/up-next') ||
-        req.path.startsWith('/fallback');
-      res.setHeader(
-        'Cache-Control',
-        shortTtl
-          ? 'public, max-age=60, stale-while-revalidate=120'
-          : 'public, max-age=120, stale-while-revalidate=300'
-      );
+      const forceRefresh = req.query.refresh === '1';
+      if (forceRefresh) {
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+      } else {
+        const shortTtl =
+          req.path.startsWith('/suggestions') ||
+          req.path.startsWith('/search') ||
+          req.path.startsWith('/up-next') ||
+          req.path.startsWith('/fallback');
+        res.setHeader(
+          'Cache-Control',
+          shortTtl
+            ? 'public, max-age=60, stale-while-revalidate=120'
+            : 'public, max-age=120, stale-while-revalidate=300'
+        );
+      }
 
       const origWrite = res.write.bind(res);
       const origEnd = res.end.bind(res);
@@ -1165,23 +1170,185 @@ async function createApp() {
     res.json({ ok: true, service: 'sonora-ytmusic-api' });
   });
 
-  // 1. Home Feed (enriched with Explore + Phonk & Drift live tracks)
-  app.get('/api/ytmusic/home', async (_req, res) => {
+  const GLOBAL_TOP_100_PLAYLIST_ID = 'PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i';
+  const TODAYS_HITS_PLAYLIST_ID = 'PLO7-VO1D0_6MlO4UxJWFBUq3U-7zoIBf7';
+  const DAILY_FEED_TTL_MS = 15 * 60 * 1000;
+
+  function parseDateKey(raw: unknown): string {
+    const val = typeof raw === 'string' ? raw.trim() : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      return val;
+    }
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function hashSeed(input: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function seededShuffle<T>(items: T[], seedKey: string): T[] {
+    const copy = [...items];
+    let state = hashSeed(seedKey) || 1;
+    const nextRand = () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function dedupeTracks(tracks: TrackItem[]): TrackItem[] {
+    const seen = new Set<string>();
+    const out: TrackItem[] = [];
+    for (const track of tracks) {
+      if (!track?.id || seen.has(track.id)) continue;
+      seen.add(track.id);
+      out.push(track);
+    }
+    return out;
+  }
+
+  function dedupeCards(cards: MediaCardItem[]): MediaCardItem[] {
+    const seen = new Set<string>();
+    const out: MediaCardItem[] = [];
+    for (const card of cards) {
+      if (!card?.id || seen.has(card.id)) continue;
+      seen.add(card.id);
+      out.push(card);
+    }
+    return out;
+  }
+
+  async function fetchLivePlaylistTracks(
+    yt: Innertube,
+    playlistId: string,
+    forceRefresh: boolean
+  ): Promise<TrackItem[]> {
+    const cacheKey = `raw-chart-pl:${playlistId}`;
+    if (!forceRefresh) {
+      const cached = getCached<TrackItem[]>(cacheKey);
+      if (cached) return cached;
+    }
     try {
-      const cached = getCached<HomeFeedResponse>('home');
-      if (cached) return res.json(cached);
+      const playlist = await yt.music.getPlaylist(playlistId);
+      const rawItems = (playlist.contents || playlist.items || []) as unknown[];
+      const tracks = dedupeTracks(
+        rawItems.map((c) => normalizeTrack(c)).filter((t): t is TrackItem => t !== null)
+      );
+      if (tracks.length > 0) {
+        setCached(cacheKey, tracks, DAILY_FEED_TTL_MS);
+      }
+      return tracks;
+    } catch {
+      return [];
+    }
+  }
+
+  function buildDailyPopularTracks(
+    dateKey: string,
+    exploreTrending: TrackItem[],
+    todaysHits: TrackItem[],
+    top100Global: TrackItem[]
+  ): TrackItem[] {
+    const rotatedHits = seededShuffle(todaysHits, `${dateKey}:hits`).slice(0, 18);
+    const rotatedGlobal = seededShuffle(top100Global, `${dateKey}:global`).slice(0, 18);
+    const rotatedTrending = [
+      ...seededShuffle(exploreTrending.slice(0, 10), `${dateKey}:trend-top`),
+      ...exploreTrending.slice(10),
+    ];
+
+    const interleaved: TrackItem[] = [];
+    const maxLen = Math.max(rotatedTrending.length, rotatedHits.length, rotatedGlobal.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (i < rotatedHits.length) interleaved.push(rotatedHits[i]);
+      if (i < rotatedTrending.length) interleaved.push(rotatedTrending[i]);
+      if (i < rotatedGlobal.length) interleaved.push(rotatedGlobal[i]);
+    }
+    return dedupeTracks(interleaved);
+  }
+
+  // 1. Home Feed (daily-refreshed popular songs + Explore + Phonk & Drift live tracks)
+  app.get('/api/ytmusic/home', async (req, res) => {
+    try {
+      const dateKey = parseDateKey(req.query.date);
+      const forceRefresh = req.query.refresh === '1';
+      const cacheKey = `home:${dateKey}`;
+
+      if (!forceRefresh) {
+        const cached = getCached<HomeFeedResponse>(cacheKey);
+        if (cached) return res.json(cached);
+      }
 
       const yt = await getYouTubeClient();
-      const [home, explore, phonkSongs, phonkPlaylists] = await Promise.all([
+      const [home, explore, todaysHits, top100Global, phonkSongs, phonkPlaylists] = await Promise.all([
         yt.music.getHomeFeed(),
         yt.music.getExplore().catch(() => null),
+        fetchLivePlaylistTracks(yt, TODAYS_HITS_PLAYLIST_ID, forceRefresh),
+        fetchLivePlaylistTracks(yt, GLOBAL_TOP_100_PLAYLIST_ID, forceRefresh),
         yt.music.search('phonk', { type: 'song' }).catch(() => null),
         yt.music.search('phonk', { type: 'playlist' }).catch(() => null),
       ]);
 
-      const sections = normalizeSectionList((home.sections as unknown[]) || []);
+      const rawHomeSections = normalizeSectionList((home.sections as unknown[]) || []);
+      const exploreSections = explore?.sections
+        ? normalizeSectionList(explore.sections as unknown[])
+        : [];
 
-      // Inject Phonk & Drift live tracks shelf
+      const exploreTrackSections = exploreSections.filter(
+        (s) => s.kind === 'tracks' && Array.isArray(s.tracks) && s.tracks.length > 0
+      );
+      const exploreTrendingSection =
+        exploreTrackSections.find((s) => /trend/i.test(s.title)) || exploreTrackSections[0];
+      const exploreVideosSection =
+        exploreTrackSections.find((s) => /video/i.test(s.title)) || exploreTrackSections[1];
+
+      const exploreTrending = exploreTrendingSection?.tracks || [];
+      const exploreMusicVideos = exploreVideosSection?.tracks || [];
+      const exploreReleases = exploreSections.find((s) => s.kind === 'cards')?.cards || [];
+      const homeNewReleases =
+        rawHomeSections.find((s) => s.kind === 'cards' && /new release/i.test(s.title))?.cards || [];
+
+      const sections: ShelfSection[] = [];
+
+      // 1. Daily-rotated New Releases & Popular Albums
+      const combinedReleases = dedupeCards([...homeNewReleases, ...exploreReleases]);
+      if (combinedReleases.length > 0) {
+        sections.push({
+          title: 'New Releases & Popular Albums',
+          kind: 'cards',
+          cards: seededShuffle(combinedReleases, `${dateKey}:releases`),
+        });
+      }
+
+      // 2. Trending Music Videos (rotated daily with live popular hits)
+      const dailyPopularTracks = buildDailyPopularTracks(
+        dateKey,
+        exploreTrending,
+        todaysHits,
+        top100Global
+      );
+      const combinedVideos = dedupeTracks([...exploreMusicVideos, ...dailyPopularTracks]);
+      if (combinedVideos.length > 0) {
+        sections.push({
+          title: 'Trending Music Videos',
+          kind: 'tracks',
+          tracks: seededShuffle(combinedVideos, `${dateKey}:videos`),
+        });
+      }
+
+      // 4. Phonk & Drift live tracks shelf
       const phonkTrackShelf = (phonkSongs?.contents as Array<Record<string, unknown>> | undefined)?.find(
         (c) => c.type === 'MusicShelf'
       );
@@ -1214,20 +1381,27 @@ async function createApp() {
         }
       }
 
-      if (explore?.sections) {
-        const exploreSections = normalizeSectionList(explore.sections as unknown[]);
-        for (const sec of exploreSections) {
-          if (sec.kind !== 'moods' && !sections.some((s) => s.title === sec.title)) {
-            sections.push(sec);
-          }
+      // 5. Remaining non-duplicate Home & Explore shelves
+      for (const sec of rawHomeSections) {
+        if (/^new releases$/i.test(sec.title)) continue;
+        if (!sections.some((s) => s.title === sec.title)) {
+          sections.push(sec);
+        }
+      }
+      for (const sec of exploreSections) {
+        if (sec.kind === 'moods') continue;
+        if (/^(trending|new music videos|new albums & singles)$/i.test(sec.title)) continue;
+        if (!sections.some((s) => s.title === sec.title)) {
+          sections.push(sec);
         }
       }
 
-      const payload: HomeFeedResponse = { sections };
-      return res.json(setCached('home', payload, 5 * 60 * 1000));
+      const payload: HomeFeedResponse = { sections, updatedDate: dateKey };
+      setCached('home', payload, DAILY_FEED_TTL_MS);
+      return res.json(setCached(cacheKey, payload, DAILY_FEED_TTL_MS));
     } catch (err) {
-      console.error('Error fetching Sonora home:', err);
-      return res.status(500).json({ error: 'Failed to load Sonora home feed' });
+      console.error('Error fetching ZYVCRAMusic home:', err);
+      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic home feed' });
     }
   });
 
@@ -1283,31 +1457,52 @@ async function createApp() {
     }
   });
 
-  // 2. Explore (New Releases, Trending / Charts, Moods & Genres)
-  app.get('/api/ytmusic/explore', async (_req, res) => {
+  // 2. Explore (New Releases, Daily Trending / Charts, Moods & Genres)
+  app.get('/api/ytmusic/explore', async (req, res) => {
     try {
-      const cached = getCached<ExploreResponse>('explore');
-      if (cached) return res.json(cached);
+      const dateKey = parseDateKey(req.query.date);
+      const forceRefresh = req.query.refresh === '1';
+      const cacheKey = `explore:${dateKey}`;
+
+      if (!forceRefresh) {
+        const cached = getCached<ExploreResponse>(cacheKey);
+        if (cached) return res.json(cached);
+      }
 
       const yt = await getYouTubeClient();
-      const explore = await yt.music.getExplore();
+      const [explore, todaysHits, top100Global] = await Promise.all([
+        yt.music.getExplore(),
+        fetchLivePlaylistTracks(yt, TODAYS_HITS_PLAYLIST_ID, forceRefresh),
+        fetchLivePlaylistTracks(yt, GLOBAL_TOP_100_PLAYLIST_ID, forceRefresh),
+      ]);
+
       const sections = normalizeSectionList((explore.sections as unknown[]) || []);
 
-      const newReleases = sections.find((s) => s.kind === 'cards')?.cards || [];
-      const trending = sections.find((s) => s.kind === 'tracks')?.tracks || [];
+      const rawNewReleases = sections.find((s) => s.kind === 'cards')?.cards || [];
+      const rawTrending = sections.find((s) => s.kind === 'tracks')?.tracks || [];
       const moods = sections.find((s) => s.kind === 'moods')?.moods || [];
+
+      const newReleases = seededShuffle(dedupeCards(rawNewReleases), `${dateKey}:explore-releases`);
+      const trending = buildDailyPopularTracks(
+        dateKey,
+        rawTrending,
+        todaysHits,
+        top100Global
+      ).slice(0, 40);
 
       const payload: ExploreResponse = {
         newReleases,
         trending,
         moods,
         sections,
+        updatedDate: dateKey,
       };
 
-      return res.json(setCached('explore', payload, 5 * 60 * 1000));
+      setCached('explore', payload, DAILY_FEED_TTL_MS);
+      return res.json(setCached(cacheKey, payload, DAILY_FEED_TTL_MS));
     } catch (err) {
-      console.error('Error fetching Sonora explore:', err);
-      return res.status(500).json({ error: 'Failed to load Sonora explore' });
+      console.error('Error fetching ZYVCRAMusic explore:', err);
+      return res.status(500).json({ error: 'Failed to load ZYVCRAMusic explore' });
     }
   });
 
@@ -1469,7 +1664,7 @@ async function createApp() {
             topResult = {
               id: videoId,
               title,
-              artists: [{ name: subtitle.split('•')[1]?.trim() || 'Sonora' }],
+              artists: [{ name: subtitle.split('•')[1]?.trim() || 'ZYVCRAMusic' }],
               thumbnail: thumb,
               itemType: 'song',
             };
@@ -1558,8 +1753,8 @@ async function createApp() {
 
       return res.json(setCached(cacheKey, response, 2 * 60 * 1000));
     } catch (err) {
-      console.error('Error searching Sonora:', err);
-      return res.status(500).json({ error: 'Search failed on Sonora' });
+      console.error('Error searching ZYVCRAMusic:', err);
+      return res.status(500).json({ error: 'Search failed on ZYVCRAMusic' });
     }
   });
 
@@ -1685,7 +1880,7 @@ async function createApp() {
         .filter((t): t is TrackItem => t !== null)
         .map((t) => ({
           ...t,
-          artists: t.artists.length > 0 && t.artists[0].name !== 'Sonora' ? t.artists : artists,
+          artists: t.artists.length > 0 && t.artists[0].name !== 'ZYVCRAMusic' ? t.artists : artists,
         }));
 
       const payload: AlbumDetailResponse = {
@@ -1857,7 +2052,7 @@ async function createApp() {
           }
         }
         if (artists.length === 0) {
-          artists.push({ name: byline.split('•')[0]?.trim() || 'Sonora' });
+          artists.push({ name: byline.split('•')[0]?.trim() || 'ZYVCRAMusic' });
         }
 
         tracks.push({
@@ -1917,7 +2112,7 @@ async function createApp() {
             }
           }
           if (artists.length === 0) {
-            artists.push({ name: byline.split('•')[0]?.trim() || 'Sonora' });
+            artists.push({ name: byline.split('•')[0]?.trim() || 'ZYVCRAMusic' });
           }
 
           relatedTracks.push({
@@ -1966,11 +2161,11 @@ async function createApp() {
       const resolvedArtists =
         matchedFromUpNext &&
         matchedFromUpNext.artists.length > 0 &&
-        matchedFromUpNext.artists[0].name !== 'Sonora'
+        matchedFromUpNext.artists[0].name !== 'ZYVCRAMusic'
           ? matchedFromUpNext.artists
           : [
               {
-                name: basicInfo?.author || matchedFromUpNext?.artists?.[0]?.name || 'Sonora',
+                name: basicInfo?.author || matchedFromUpNext?.artists?.[0]?.name || 'ZYVCRAMusic',
                 ...(basicInfo?.channel_id ? { id: basicInfo.channel_id } : {}),
               },
             ];
@@ -1986,10 +2181,10 @@ async function createApp() {
           }
         : {
             id: videoId,
-            title: basicInfo?.title || 'Song on Sonora',
+            title: basicInfo?.title || 'Song on ZYVCRAMusic',
             artists: [
               {
-                name: basicInfo?.author || 'Sonora Artist',
+                name: basicInfo?.author || 'ZYVCRAMusic Artist',
                 ...(basicInfo?.channel_id ? { id: basicInfo.channel_id } : {}),
               },
             ],
@@ -2103,7 +2298,7 @@ async function createApp() {
           model: 'gemini-4-hydrogen',
           contents: `Mode: ${mode}\nUser Request: ${rawPrompt}`,
           config: {
-            systemInstruction: `You are Sonora Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
+            systemInstruction: `You are ZYVCRAMusic Studio AI, an expert music curator, songwriter, and producer. ${modePromptMap[mode]} Keep formatting clean plain text with crisp line breaks and zero markdown code fences.`,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -2136,7 +2331,7 @@ async function createApp() {
           // Use raw text fallback if JSON parsing fails
         }
 
-        const safeTitle = parsedTitle.slice(0, 160) || 'Sonora AI Output';
+        const safeTitle = parsedTitle.slice(0, 160) || 'ZYVCRAMusic AI Output';
         const safeContent = parsedContent.slice(0, 10000) || 'No output generated.';
         const generationId = `gen_${crypto.randomUUID().replace(/-/g, '')}`;
         const nextUsed = synced.usage.usedCredits + 1;
@@ -2313,11 +2508,11 @@ async function createApp() {
   });
 
   app.get('/favicon.ico', (_req, res) => {
-    const prodIcon = path.resolve(__dirname, 'dist', 'favicon.svg');
-    const publicIcon = path.resolve(__dirname, 'public', 'favicon.svg');
-    const iconPath = fs.existsSync(prodIcon) ? prodIcon : publicIcon;
+    const prodPng = path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'ZYVCRA_Music_Neon_Logo_f6850633.png');
+    const publicPng = path.resolve(__dirname, 'public', 'assets', 'aistudio', 'ZYVCRA_Music_Neon_Logo_f6850633.png');
+    const iconPath = fs.existsSync(prodPng) ? prodPng : publicPng;
     if (fs.existsSync(iconPath)) {
-      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Content-Type', 'image/png');
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.sendFile(iconPath);
     }
@@ -2330,23 +2525,23 @@ async function createApp() {
   const BASE_ORG_SCHEMA = {
     '@type': 'Organization',
     '@id': ORG_ID,
-    name: 'Sonora',
+    name: 'ZYVCRAMusic',
     url: `${CANONICAL_SITE_URL}/`,
     logo: {
       '@type': 'ImageObject',
-      url: `${CANONICAL_SITE_URL}/favicon.svg`,
+      url: `${CANONICAL_SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
     },
     description:
-      'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+      'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
   };
 
   const BASE_SITE_SCHEMA = {
     '@type': 'WebSite',
     '@id': WEBSITE_ID,
-    name: 'Sonora',
+    name: 'ZYVCRAMusic',
     url: `${CANONICAL_SITE_URL}/`,
     description:
-      'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+      'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
     isAccessibleForFree: true,
     publisher: { '@id': ORG_ID },
     potentialAction: {
@@ -2412,81 +2607,81 @@ async function createApp() {
     { title: string; description: string; ogDescription?: string; ogType?: string; canonicalPath: string; robots: string }
   > = {
     '/': {
-      title: 'Sonora - Discover and Listen to Music',
+      title: 'ZYVCRAMusic - Discover and Listen to Music',
       description:
-        'Explore music on Sonora. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
-      ogDescription: 'Discover songs, albums, artists and playlists on Sonora.',
+        'Explore music on ZYVCRAMusic. Search songs, discover albums and artists, create playlists and enjoy your favorite music.',
+      ogDescription: 'Discover songs, albums, artists and playlists on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/',
       robots: 'index, follow',
     },
     '/songs': {
-      title: 'Songs - Listen to Top Tracks | Sonora',
+      title: 'Songs - Listen to Top Tracks | ZYVCRAMusic',
       description:
-        'Stream trending songs and popular music tracks on Sonora. Listen instantly and build your playlists.',
+        'Stream trending songs and popular music tracks on ZYVCRAMusic. Listen instantly and build your playlists.',
       ogType: 'website',
       canonicalPath: '/songs',
       robots: 'index, follow',
     },
     '/albums': {
-      title: 'Albums - Discover New Music Releases | Sonora',
+      title: 'Albums - Discover New Music Releases | ZYVCRAMusic',
       description:
-        'Browse new album releases, singles, and complete tracklists on Sonora.',
+        'Browse new album releases, singles, and complete tracklists on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/albums',
       robots: 'index, follow',
     },
     '/artists': {
-      title: 'Artists - Explore Top Musicians | Sonora',
+      title: 'Artists - Explore Top Musicians | ZYVCRAMusic',
       description:
-        'Discover popular artists, top songs, albums, and discographies on Sonora.',
+        'Discover popular artists, top songs, albums, and discographies on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/artists',
       robots: 'index, follow',
     },
     '/playlists': {
-      title: 'Playlists - Curated Moods & Mixes | Sonora',
+      title: 'Playlists - Curated Moods & Mixes | ZYVCRAMusic',
       description:
-        'Explore curated playlists, moods, workout mixes, and radio stations on Sonora.',
+        'Explore curated playlists, moods, workout mixes, and radio stations on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/playlists',
       robots: 'index, follow',
     },
     '/explore': {
-      title: 'Explore Music, Albums & Genres | Sonora',
+      title: 'Explore Music, Albums & Genres | ZYVCRAMusic',
       description:
-        'Explore new music releases, trending tracks, featured genres, and curated playlists on Sonora.',
+        'Explore new music releases, trending tracks, featured genres, and curated playlists on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/explore',
       robots: 'index, follow',
     },
     '/charts': {
-      title: 'Trending Music Charts & Top Songs | Sonora',
+      title: 'Trending Music Charts & Top Songs | ZYVCRAMusic',
       description:
-        'Listen to the latest top charts, viral songs, and trending music videos worldwide on Sonora.',
+        'Listen to the latest top charts, viral songs, and trending music videos worldwide on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/charts',
       robots: 'index, follow',
     },
     '/moods': {
-      title: 'Moods, Genres & Curated Radio Mixes | Sonora',
+      title: 'Moods, Genres & Curated Radio Mixes | ZYVCRAMusic',
       description:
-        'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on Sonora.',
+        'Browse mood playlists, workout beats, chill vibes, phonk, lo-fi, and music genres on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/moods',
       robots: 'index, follow',
     },
     '/ai-studio': {
-      title: 'AI Music Studio & Lyrics Generator | Sonora',
+      title: 'AI Music Studio & Lyrics Generator | ZYVCRAMusic',
       description:
-        'Create playlists, lyrics, and song concepts with daily credits in the Sonora AI Studio.',
+        'Create playlists, lyrics, and song concepts with daily credits in the ZYVCRAMusic AI Studio.',
       ogType: 'website',
       canonicalPath: '/ai-studio',
       robots: 'index, follow',
     },
     '/library': {
-      title: 'Your Music Library | Sonora',
-      description: 'Access your liked songs, listening history, and custom playlists on Sonora.',
+      title: 'Your Music Library | ZYVCRAMusic',
+      description: 'Access your liked songs, listening history, and custom playlists on ZYVCRAMusic.',
       ogType: 'website',
       canonicalPath: '/library',
       robots: 'noindex, follow',
@@ -2600,7 +2795,7 @@ async function createApp() {
         name: songTitle,
         url: songUrl,
         mainEntityOfPage: songUrl,
-        image: cached?.track?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        image: cached?.track?.thumbnail || `${CANONICAL_SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
         isAccessibleForFree: true,
         ...(isoDuration ? { duration: isoDuration } : {}),
         ...(cached?.track?.artists?.length
@@ -2625,8 +2820,8 @@ async function createApp() {
           : {}),
       };
       return {
-        title: `${songTitle} - ${artistName} | Sonora`,
-        description: `Listen to ${songTitle} by ${artistName} on Sonora. Explore the album and discover more music.`,
+        title: `${songTitle} - ${artistName} | ZYVCRAMusic`,
+        description: `Listen to ${songTitle} by ${artistName} on ZYVCRAMusic. Explore the album and discover more music.`,
         ogType: 'music.song',
         canonicalPath,
         robots: 'index, follow',
@@ -2639,7 +2834,7 @@ async function createApp() {
               '@type': 'WebPage',
               '@id': `${songUrl}#webpage`,
               url: songUrl,
-              name: `${songTitle} - ${artistName} | Sonora`,
+              name: `${songTitle} - ${artistName} | ZYVCRAMusic`,
               isAccessibleForFree: true,
               isPartOf: { '@id': WEBSITE_ID },
               mainEntity: { '@id': `${songUrl}#recording` },
@@ -2663,7 +2858,7 @@ async function createApp() {
         name: albumTitle,
         url: albumUrl,
         mainEntityOfPage: albumUrl,
-        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
         isAccessibleForFree: true,
         ...(cached?.tracks ? { numTracks: cached.tracks.length } : {}),
         ...(cached?.artists?.length
@@ -2690,8 +2885,8 @@ async function createApp() {
           : {}),
       };
       return {
-        title: `${albumTitle} - ${artistName} | Sonora`,
-        description: `Listen to ${albumTitle} by ${artistName} on Sonora. Stream full album tracks and discover more music.`,
+        title: `${albumTitle} - ${artistName} | ZYVCRAMusic`,
+        description: `Listen to ${albumTitle} by ${artistName} on ZYVCRAMusic. Stream full album tracks and discover more music.`,
         ogType: 'music.album',
         canonicalPath,
         robots: 'index, follow',
@@ -2704,7 +2899,7 @@ async function createApp() {
               '@type': 'WebPage',
               '@id': `${albumUrl}#webpage`,
               url: albumUrl,
-              name: `${albumTitle} - ${artistName} | Sonora`,
+              name: `${albumTitle} - ${artistName} | ZYVCRAMusic`,
               isAccessibleForFree: true,
               isPartOf: { '@id': WEBSITE_ID },
               mainEntity: { '@id': `${albumUrl}#album` },
@@ -2727,12 +2922,12 @@ async function createApp() {
         name: artistName,
         url: artistUrl,
         mainEntityOfPage: artistUrl,
-        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
-        description: cached?.description || `Listen to ${artistName} on Sonora.`,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
+        description: cached?.description || `Listen to ${artistName} on ZYVCRAMusic.`,
       };
       return {
-        title: `${artistName} | Sonora`,
-        description: `Listen to top songs, albums, and singles by ${artistName} on Sonora.`,
+        title: `${artistName} | ZYVCRAMusic`,
+        description: `Listen to top songs, albums, and singles by ${artistName} on ZYVCRAMusic.`,
         ogType: 'music.musician',
         canonicalPath,
         robots: 'index, follow',
@@ -2745,7 +2940,7 @@ async function createApp() {
               '@type': 'ProfilePage',
               '@id': `${artistUrl}#webpage`,
               url: artistUrl,
-              name: `${artistName} | Sonora`,
+              name: `${artistName} | ZYVCRAMusic`,
               isAccessibleForFree: true,
               isPartOf: { '@id': WEBSITE_ID },
               mainEntity: { '@id': `${artistUrl}#artist` },
@@ -2768,7 +2963,7 @@ async function createApp() {
         name: playlistTitle,
         url: playlistUrl,
         mainEntityOfPage: playlistUrl,
-        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/favicon.svg`,
+        image: cached?.thumbnail || `${CANONICAL_SITE_URL}/assets/aistudio/ZYVCRA_Music_Neon_Logo_f6850633.png`,
         isAccessibleForFree: true,
         ...(cached?.tracks ? { numTracks: cached.tracks.length } : {}),
         ...(cached?.tracks?.length
@@ -2786,8 +2981,8 @@ async function createApp() {
           : {}),
       };
       return {
-        title: `${playlistTitle} | Sonora`,
-        description: `Listen to the ${playlistTitle} playlist on Sonora. Stream curated tracks and discover new music.`,
+        title: `${playlistTitle} | ZYVCRAMusic`,
+        description: `Listen to the ${playlistTitle} playlist on ZYVCRAMusic. Stream curated tracks and discover new music.`,
         ogType: 'music.playlist',
         canonicalPath,
         robots: 'index, follow',
@@ -2800,7 +2995,7 @@ async function createApp() {
               '@type': 'WebPage',
               '@id': `${playlistUrl}#webpage`,
               url: playlistUrl,
-              name: `${playlistTitle} | Sonora`,
+              name: `${playlistTitle} | ZYVCRAMusic`,
               isAccessibleForFree: true,
               isPartOf: { '@id': WEBSITE_ID },
               mainEntity: { '@id': `${playlistUrl}#playlist` },
@@ -2966,7 +3161,7 @@ async function createApp() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sonora server listening on http://0.0.0.0:${PORT}`);
+    console.log(`ZYVCRAMusic server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

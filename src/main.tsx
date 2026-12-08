@@ -75,7 +75,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Sonora render error:', error, info);
+    console.error('ZYVCRAMusic render error:', error, info);
   }
 
   render() {
@@ -90,7 +90,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
               onClick={() => window.location.reload()}
               className="px-4 py-2 rounded-lg bg-[#D81B43] hover:bg-[#BE123C] text-white text-sm font-semibold"
             >
-              Reload Sonora
+              Reload ZYVCRAMusic
             </button>
           </div>
         </div>

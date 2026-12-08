@@ -31,12 +31,12 @@ export function ArtistsView({ onNavigate }: ArtistsViewProps) {
   useEffect(() => {
     if (artists.length === 0) return;
     applyClientSeo({
-      title: 'Artists - Explore Top Musicians | Sonora',
-      description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+      title: 'Artists - Explore Top Musicians | ZYVCRAMusic',
+      description: 'Discover popular artists, top songs, albums, and discographies on ZYVCRAMusic.',
       canonicalPath: '/artists',
       schema: buildCollectionPageGraph({
-        name: 'Artists on Sonora',
-        description: 'Discover popular artists, top songs, albums, and discographies on Sonora.',
+        name: 'Artists on ZYVCRAMusic',
+        description: 'Discover popular artists, top songs, albums, and discographies on ZYVCRAMusic.',
         path: '/artists',
         items: artists.map(mediaCardToSchemaItem),
       }),
@@ -80,7 +80,7 @@ export function ArtistsView({ onNavigate }: ArtistsViewProps) {
           Artists
         </h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Discover top musicians, singers, bands, and artist discographies on Sonora.
+          Discover top musicians, singers, bands, and artist discographies on ZYVCRAMusic.
         </p>
       </div>
 

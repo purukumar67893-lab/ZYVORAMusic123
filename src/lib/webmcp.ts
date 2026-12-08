@@ -58,7 +58,7 @@ export function registerSonoraWebMcpTools(callbacks: SonoraWebMcpCallbacks): () 
     {
       name: 'search_music',
       description:
-        'Search Sonora for public songs, music videos, albums, artists, and playlists, open the results page, and return top public matches.',
+        'Search ZYVCRAMusic for public songs, music videos, albums, artists, and playlists, open the results page, and return top public matches.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -128,14 +128,14 @@ export function registerSonoraWebMcpTools(callbacks: SonoraWebMcpCallbacks): () 
     {
       name: 'navigate_music_section',
       description:
-        'Navigate Sonora to a public discovery page such as home, songs, albums, artists, playlists, explore, charts, or moods.',
+        'Navigate ZYVCRAMusic to a public discovery page such as home, songs, albums, artists, playlists, explore, charts, or moods.',
       inputSchema: {
         type: 'object',
         properties: {
           section: {
             type: 'string',
             enum: ['home', 'songs', 'albums', 'artists', 'playlists', 'explore', 'charts', 'moods'],
-            description: 'Target public discovery section on Sonora.',
+            description: 'Target public discovery section on ZYVCRAMusic.',
           },
         },
         required: ['section'],
@@ -159,7 +159,7 @@ export function registerSonoraWebMcpTools(callbacks: SonoraWebMcpCallbacks): () 
     },
     {
       name: 'open_music_item',
-      description: 'Open a public song, album, artist, or playlist detail page on Sonora by its ID.',
+      description: 'Open a public song, album, artist, or playlist detail page on ZYVCRAMusic by its ID.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -170,7 +170,7 @@ export function registerSonoraWebMcpTools(callbacks: SonoraWebMcpCallbacks): () 
           },
           id: {
             type: 'string',
-            description: 'Public Sonora song, album, artist, or playlist identifier.',
+            description: 'Public ZYVCRAMusic song, album, artist, or playlist identifier.',
           },
         },
         required: ['kind', 'id'],
@@ -192,7 +192,7 @@ export function registerSonoraWebMcpTools(callbacks: SonoraWebMcpCallbacks): () 
     {
       name: 'play_song',
       description:
-        'Search Sonora for a song matching the query and start streaming it in the embedded web audio player.',
+        'Search ZYVCRAMusic for a song matching the query and start streaming it in the embedded web audio player.',
       inputSchema: {
         type: 'object',
         properties: {
